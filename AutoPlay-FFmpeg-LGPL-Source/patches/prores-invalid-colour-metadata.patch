@@ -1,0 +1,29 @@
+--- a/libavcodec/proresdec.c
++++ b/libavcodec/proresdec.c
+@@ -279,9 +279,23 @@
+ #endif
+     }
+ 
+-    avctx->color_primaries = buf[14];
+-    avctx->color_trc       = buf[15];
+-    avctx->colorspace      = buf[16];
++    /* AutoCard: zero/reserved tags are not valid colour specifications.
++     * ProRes output is YUV here, so an RGB matrix would make swscale reject
++     * the frame. Preserve real HDR/SDR tags and only default the invalid matrix. */
++    avctx->color_primaries = (buf[14] == AVCOL_PRI_RESERVED0 || buf[14] == AVCOL_PRI_RESERVED)
++                          ? AVCOL_PRI_UNSPECIFIED : buf[14];
++    avctx->color_trc       = (buf[15] == AVCOL_TRC_RESERVED0 || buf[15] == AVCOL_TRC_RESERVED)
++                          ? AVCOL_TRC_UNSPECIFIED : buf[15];
++    if (buf[16] == AVCOL_SPC_RGB) {
++        enum AVColorSpace fallback = avctx->color_primaries == AVCOL_PRI_BT2020
++                                  ? AVCOL_SPC_BT2020_NCL
++                                  : avctx->height > 576 ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
++        if (avctx->colorspace != fallback)
++            av_log(avctx, AV_LOG_WARNING, "Invalid RGB matrix in ProRes YUV header; using the default YUV matrix\n");
++        avctx->colorspace = fallback;
++    } else {
++        avctx->colorspace = buf[16];
++    }
+     avctx->color_range     = AVCOL_RANGE_MPEG;
+ 
+     ptr   = buf + 20;

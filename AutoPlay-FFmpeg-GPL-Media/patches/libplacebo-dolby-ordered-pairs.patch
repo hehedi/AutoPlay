@@ -1,0 +1,193 @@
+diff --git a/libavfilter/vf_libplacebo.c b/libavfilter/vf_libplacebo.c
+--- a/libavfilter/vf_libplacebo.c
++++ b/libavfilter/vf_libplacebo.c
+@@ -122,6 +122,7 @@
+     enum pl_queue_status qstatus;
+     struct pl_frame_mix mix; ///< temporary storage
+     AVFifo *out_pts; ///< timestamps of wanted output frames
++    AVFrame *paired_frame;
+     int64_t status_pts;
+     int status;
+ } LibplaceboInput;
+@@ -162,6 +163,8 @@
+     int nb_active;
+     int dolby_enhancement;
+     int logged_dolby_layers;
++    bool ordered_dolby_pairs;
++    pl_tex paired_tex[2][4];
+ 
+     /* settings */
+     char *out_format_string;
+@@ -605,6 +608,8 @@
+     if (strcmp(s->fps_string, "none") != 0)
+         RET(av_parse_video_rate(&s->fps, s->fps_string));
+ 
++    s->ordered_dolby_pairs = s->dolby_enhancement && !s->fps.num && !s->deinterlace && !s->send_fields;
++
+     if (avctx->hw_device_ctx) {
+         const AVHWDeviceContext *avhwctx = (void *) avctx->hw_device_ctx->data;
+         if (avhwctx->type == AV_HWDEVICE_TYPE_VULKAN)
+@@ -645,10 +650,12 @@
+ {
+     LibplaceboContext *s = avctx->priv;
+ 
+-    input->out_pts = av_fifo_alloc2(1, sizeof(int64_t), AV_FIFO_FLAG_AUTO_GROW);
+-    if (!input->out_pts)
+-        return AVERROR(ENOMEM);
+-    input->queue = pl_queue_create(s->gpu);
++    if (!s->ordered_dolby_pairs) {
++        input->out_pts = av_fifo_alloc2(1, sizeof(int64_t), AV_FIFO_FLAG_AUTO_GROW);
++        if (!input->out_pts)
++            return AVERROR(ENOMEM);
++        input->queue = pl_queue_create(s->gpu);
++    }
+     input->renderer = pl_renderer_create(s->log, s->gpu);
+     input->idx = idx;
+ 
+@@ -660,6 +667,7 @@
+     pl_renderer_destroy(&input->renderer);
+     pl_queue_destroy(&input->queue);
+     av_fifo_freep2(&input->out_pts);
++    av_frame_free(&input->paired_frame);
+ }
+ 
+ static int copy_pl_queue(const AVVulkanDeviceContext *hwctx,
+@@ -765,6 +773,9 @@
+ 
+     for (int i = 0; i < FF_ARRAY_ELEMS(s->tex); i++)
+         pl_tex_destroy(s->gpu, &s->tex[i]);
++    for (int i = 0; i < FF_ARRAY_ELEMS(s->paired_tex); i++)
++        for (int j = 0; j < FF_ARRAY_ELEMS(s->paired_tex[i]); j++)
++            pl_tex_destroy(s->gpu, &s->paired_tex[i][j]);
+     for (int i = 0; i < s->num_hooks; i++)
+         pl_mpv_user_shader_destroy(&s->hooks[i]);
+     if (s->inputs) {
+@@ -1179,12 +1190,9 @@
+     return err;
+ }
+ 
+-static bool map_frame(pl_gpu gpu, pl_tex *tex,
+-                      const struct pl_source_frame *src,
+-                      struct pl_frame *out)
+-{
+-    AVFrame *avframe = src->frame_data;
+-    LibplaceboContext *s = avframe->opaque;
++static bool map_input_frame(LibplaceboContext *s, pl_gpu gpu, pl_tex *tex,
++                            AVFrame *avframe, struct pl_frame *out)
++{
+     bool ok = pl_map_avframe_ex(gpu, out, pl_avframe_params(
+         .frame      = avframe,
+         .tex        = tex,
+@@ -1197,6 +1205,15 @@
+     if (!s->apply_filmgrain)
+         out->film_grain.type = PL_FILM_GRAIN_NONE;
+ 
++    return ok;
++}
++
++static bool map_frame(pl_gpu gpu, pl_tex *tex,
++                      const struct pl_source_frame *src,
++                      struct pl_frame *out)
++{
++    AVFrame *avframe = src->frame_data;
++    bool ok = map_input_frame(avframe->opaque, gpu, tex, avframe, out);
+     av_frame_free(&avframe);
+     return ok;
+ }
+@@ -1271,6 +1288,87 @@
+         av_fifo_drain2(in->out_pts, 1);
+ }
+ 
++/* A source PTS can identify several pictures. For a layered source, consume
++ * one available picture per role and occurrence rather than letting pl_queue
++ * collapse equal timestamps. The output still carries the original base PTS. */
++static int activate_ordered_dolby(AVFilterContext *ctx)
++{
++    LibplaceboContext *s = ctx->priv;
++    AVFilterLink *outlink = ctx->outputs[0];
++    const double timestamp = 0;
++    struct pl_frame pictures[2] = {0};
++    const struct pl_frame *frames[] = { &pictures[0], &pictures[1] };
++    int mapped = 0, ret = 0;
++
++    if (!ff_outlink_frame_wanted(outlink))
++        return FFERROR_NOT_READY;
++
++    for (int i = 0; i < 2; i++) {
++        LibplaceboInput *input = &s->inputs[i];
++        AVFilterLink *link = ctx->inputs[i];
++        int64_t pts;
++        if (!input->paired_frame && !input->status) {
++            ret = ff_inlink_consume_frame(link, &input->paired_frame);
++            if (ret < 0) return ret;
++            if (!ret && ff_inlink_acknowledge_status(link, &input->status, &pts))
++                input->status_pts = av_rescale_q_rnd(pts, link->time_base,
++                                                    outlink->time_base, AV_ROUND_UP | AV_ROUND_PASS_MINMAX);
++        }
++        if (input->status && input->status != AVERROR_EOF)
++            return input->status;
++    }
++
++    LibplaceboInput *base = &s->inputs[0], *enhancement = &s->inputs[1];
++    if (base->status && !base->paired_frame) {
++        av_frame_free(&enhancement->paired_frame);
++        ff_outlink_set_status(outlink, base->status, base->status_pts);
++        return 0;
++    }
++    if (base->paired_frame && enhancement->status && !enhancement->paired_frame) {
++        av_log(ctx, AV_LOG_ERROR, "Dolby enhancement ended before its base frame.\n");
++        return AVERROR_INVALIDDATA;
++    }
++    if (!base->paired_frame || !enhancement->paired_frame) {
++        for (int i = 0; i < 2; i++)
++            if (!s->inputs[i].paired_frame && !s->inputs[i].status)
++                ff_inlink_request_frame(ctx->inputs[i]);
++        return 0;
++    }
++
++    if (base->paired_frame->pts == AV_NOPTS_VALUE || enhancement->paired_frame->pts == AV_NOPTS_VALUE)
++        return AVERROR_INVALIDDATA;
++    /* The base determines the visible range. The enhancement can have
++     * earlier preroll after a seek; only consume it while advancing to a pair. */
++    const double delta = TS2T(base->paired_frame->pts, ctx->inputs[0]->time_base) -
++                         TS2T(enhancement->paired_frame->pts, ctx->inputs[1]->time_base);
++    if (delta > 0.002) {
++        av_frame_free(&enhancement->paired_frame);
++        ff_filter_set_ready(ctx, 100);
++        return 0;
++    }
++
++    for (int i = 0; i < 2; i++) {
++        LibplaceboInput *input = &s->inputs[i];
++        if (!map_input_frame(s, s->gpu, s->paired_tex[i], input->paired_frame, &pictures[i])) {
++            ret = AVERROR_EXTERNAL;
++            goto finish;
++        }
++        mapped++;
++        input->mix = (struct pl_frame_mix){ .num_frames = 1, .frames = &frames[i], .timestamps = &timestamp };
++        input->qstatus = PL_QUEUE_OK;
++    }
++    ret = output_frame(ctx, av_rescale_q(base->paired_frame->pts, ctx->inputs[0]->time_base, outlink->time_base));
++
++finish:
++    for (int i = 0; i < mapped; i++) {
++        s->inputs[i].mix = (struct pl_frame_mix){0};
++        pl_unmap_avframe(s->gpu, &pictures[i]);
++    }
++    av_frame_free(&base->paired_frame);
++    av_frame_free(&enhancement->paired_frame);
++    return ret;
++}
++
+ static int libplacebo_activate(AVFilterContext *ctx)
+ {
+     int ret, ok = 0, retry = 0;
+@@ -1281,6 +1379,8 @@
+ 
+     FF_FILTER_FORWARD_STATUS_BACK_ALL(outlink, ctx);
+     pl_log_level_update(s->log, get_log_level());
++    if (s->ordered_dolby_pairs)
++        return activate_ordered_dolby(ctx);
+ 
+     for (int i = 0; i < s->nb_inputs; i++) {
+         if ((ret = handle_input(ctx, &s->inputs[i])) < 0)

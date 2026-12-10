@@ -1,0 +1,940 @@
+diff --git a/src/include/libplacebo/colorspace.h b/src/include/libplacebo/colorspace.h
+--- a/src/include/libplacebo/colorspace.h
++++ b/src/include/libplacebo/colorspace.h
+@@ -446,6 +446,26 @@
+     uint8_t num_anchors;
+ };
+ 
++#define PL_MAX_DOVI_TRIMS 8
++
++// Dolby Vision Level 2 / Level 8 creative trim pass parameters (SMPTE ST 2094-10
++// & CMv4.0 L8). Neutral values: slope=1, offset=0, power=1, chroma_weight=0,
++// sat_gain=0, ms_weight=0, mid_contrast=0, clip_trim=0, sat_vec={0}, hue_vec={0}.
++// Zero-initialized pl_hdr_metadata has num_dovi_trims=0 (no trim).
++struct pl_dovi_trim {
++    float target_pq;        // target display peak in PQ (0-1)
++    float slope;            // [0.5, 1.5], neutral 1.0
++    float offset;           // [-0.5, +0.5], neutral 0.0
++    float power;            // [0.5, 1.5], neutral 1.0
++    float chroma_weight;    // [-0.5, +0.5], neutral 0.0
++    float sat_gain;         // [-0.5, +0.5], neutral 0.0
++    float ms_weight;        // [-1.0, +1.0], neutral 0.0 (multi-scale weight)
++    float mid_contrast;     // [-0.5, +0.5], neutral 0.0 (CMv4.0 L8 target_mid_contrast)
++    float clip_trim;        // [-0.5, +0.5], neutral 0.0 (CMv4.0 L8 clip_trim)
++    float sat_vec[6];       // [-0.5, +0.5], neutral 0.0 (CMv4.0 L8 R/Y/G/C/B/M sat)
++    float hue_vec[6];       // [-0.5, +0.5], neutral 0.0 (CMv4.0 L8 R/Y/G/C/B/M hue)
++};
++
+ // Represents raw HDR metadata as defined by SMPTE 2086 / CTA 861.3, which is
+ // often attached to HDR sources and can be forwarded to HDR-capable displays,
+ // or used to guide the libplacebo built-in tone mapping. Values left as 0
+@@ -475,6 +495,10 @@
+     // --- PL_HDR_METADATA_CIE_Y
+     float max_pq_y;                 // maximum PQ luminance (in PQ, 0-1)
+     float avg_pq_y;                 // averaged PQ luminance (in PQ, 0-1)
++
++    // --- Dolby Vision L2 / L8 creative trims (sorted ascending by target_pq)
++    struct pl_dovi_trim dovi_trims[PL_MAX_DOVI_TRIMS];
++    uint8_t num_dovi_trims;
+ };
+ 
+ PL_API extern const struct pl_hdr_metadata pl_hdr_metadata_empty; // equal to {0}
+diff --git a/src/colorspace.c b/src/colorspace.c
+--- a/src/colorspace.c
++++ b/src/colorspace.c
+@@ -474,21 +474,52 @@
+            !memcmp(a->anchors, b->anchors, sizeof(a->anchors[0]) * a->num_anchors);
+ }
+ 
++static inline bool pl_dovi_trim_equal(const struct pl_dovi_trim *a,
++                                      const struct pl_dovi_trim *b)
++{
++    if (a->target_pq     != b->target_pq ||
++        a->slope         != b->slope ||
++        a->offset        != b->offset ||
++        a->power         != b->power ||
++        a->chroma_weight != b->chroma_weight ||
++        a->sat_gain      != b->sat_gain ||
++        a->ms_weight     != b->ms_weight ||
++        a->mid_contrast  != b->mid_contrast ||
++        a->clip_trim     != b->clip_trim)
++        return false;
++    for (int i = 0; i < 6; i++) {
++        if (a->sat_vec[i] != b->sat_vec[i] || a->hue_vec[i] != b->hue_vec[i])
++            return false;
++    }
++    return true;
++}
++
+ bool pl_hdr_metadata_equal(const struct pl_hdr_metadata *a,
+                            const struct pl_hdr_metadata *b)
+ {
+-    return pl_raw_primaries_equal(&a->prim, &b->prim) &&
+-           a->min_luma == b->min_luma &&
+-           a->max_luma == b->max_luma &&
+-           a->max_cll  == b->max_cll  &&
+-           a->max_fall == b->max_fall &&
+-           a->scene_max[0] == b->scene_max[0] &&
+-           a->scene_max[1] == b->scene_max[1] &&
+-           a->scene_max[2] == b->scene_max[2] &&
+-           a->scene_avg == b->scene_avg &&
+-           pl_hdr_bezier_equal(&a->ootf, &b->ootf) &&
+-           a->max_pq_y == b->max_pq_y &&
+-           a->avg_pq_y == b->avg_pq_y;
++    if (!pl_raw_primaries_equal(&a->prim, &b->prim) ||
++        a->min_luma != b->min_luma ||
++        a->max_luma != b->max_luma ||
++        a->max_cll  != b->max_cll  ||
++        a->max_fall != b->max_fall ||
++        a->scene_max[0] != b->scene_max[0] ||
++        a->scene_max[1] != b->scene_max[1] ||
++        a->scene_max[2] != b->scene_max[2] ||
++        a->scene_avg != b->scene_avg ||
++        !pl_hdr_bezier_equal(&a->ootf, &b->ootf) ||
++        a->max_pq_y != b->max_pq_y ||
++        a->avg_pq_y != b->avg_pq_y ||
++        a->num_dovi_trims != b->num_dovi_trims)
++    {
++        return false;
++    }
++
++    const int n = PL_MIN(a->num_dovi_trims, PL_MAX_DOVI_TRIMS);
++    for (int i = 0; i < n; i++) {
++        if (!pl_dovi_trim_equal(&a->dovi_trims[i], &b->dovi_trims[i]))
++            return false;
++    }
++    return true;
+ }
+ 
+ void pl_hdr_metadata_merge(struct pl_hdr_metadata *orig,
+@@ -513,6 +544,11 @@
+         orig->max_pq_y = update->max_pq_y;
+     if (!orig->avg_pq_y)
+         orig->avg_pq_y = update->avg_pq_y;
++    if (!orig->num_dovi_trims && update->num_dovi_trims) {
++        orig->num_dovi_trims = PL_MIN(update->num_dovi_trims, PL_MAX_DOVI_TRIMS);
++        memcpy(orig->dovi_trims, update->dovi_trims,
++               sizeof(orig->dovi_trims[0]) * orig->num_dovi_trims);
++    }
+ }
+ 
+ bool pl_hdr_metadata_contains(const struct pl_hdr_metadata *data,
+diff --git a/src/include/libplacebo/utils/libav_internal.h b/src/include/libplacebo/utils/libav_internal.h
+--- a/src/include/libplacebo/utils/libav_internal.h
++++ b/src/include/libplacebo/utils/libav_internal.h
+@@ -1092,6 +1092,161 @@
+     return true;
+ }
+ 
++#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 12, 100)
++static inline void pl_hdr_store_dovi_trim(struct pl_hdr_metadata *hdr,
++                                          const struct pl_dovi_trim *entry)
++{
++    if (!isfinite(entry->target_pq) || entry->target_pq <= 0.0f || entry->target_pq > 1.0f)
++        return;
++
++    // Overwrite duplicate target_pq if already present
++    for (int i = 0; i < hdr->num_dovi_trims; i++) {
++        if (fabsf(hdr->dovi_trims[i].target_pq - entry->target_pq) < (1.0f / 4095.0f)) {
++            hdr->dovi_trims[i] = *entry;
++            return;
++        }
++    }
++
++    if (hdr->num_dovi_trims >= PL_MAX_DOVI_TRIMS)
++        return;
++
++    // Insert sorted ascending by target_pq
++    int pos = hdr->num_dovi_trims;
++    while (pos > 0 && hdr->dovi_trims[pos - 1].target_pq > entry->target_pq) {
++        hdr->dovi_trims[pos] = hdr->dovi_trims[pos - 1];
++        pos--;
++    }
++    hdr->dovi_trims[pos] = *entry;
++    hdr->num_dovi_trims++;
++}
++
++static inline void pl_hdr_insert_dovi_l2(struct pl_hdr_metadata *hdr,
++                                         const AVDOVIDmLevel2 *l2)
++{
++    if (!l2 || l2->target_max_pq == 0 || l2->target_max_pq > 4095)
++        return;
++
++    struct pl_dovi_trim entry = {
++        .target_pq     = l2->target_max_pq / 4095.0f,
++        .slope         = (l2->trim_slope > 4095 ? 4095 : l2->trim_slope) / 4096.0f + 0.5f,
++        .offset        = (l2->trim_offset > 4095 ? 4095 : l2->trim_offset) / 4096.0f - 0.5f,
++        .power         = (l2->trim_power > 4095 ? 4095 : l2->trim_power) / 4096.0f + 0.5f,
++        .chroma_weight = (l2->trim_chroma_weight > 4095 ? 4095 : l2->trim_chroma_weight) / 4096.0f - 0.5f,
++        .sat_gain      = (l2->trim_saturation_gain > 4095 ? 4095 : l2->trim_saturation_gain) / 4096.0f - 0.5f,
++        .ms_weight     = (l2->ms_weight < 0) ? 0.0f
++                       : ((l2->ms_weight > 4095 ? 4095 : l2->ms_weight) - 2048) / 2048.0f,
++    };
++    pl_hdr_store_dovi_trim(hdr, &entry);
++}
++
++static inline void pl_hdr_insert_dovi_l8(struct pl_hdr_metadata *hdr,
++                                         uint16_t target_max_pq,
++                                         const AVDOVIDmLevel8 *l8)
++{
++    if (!l8 || target_max_pq == 0 || target_max_pq > 4095)
++        return;
++
++    // FFmpeg dovi_rpudec zero-fills omitted trailing fields for short L8 blocks
++    // (ext_block_length 10/12/13/19). Only decode non-zero omitted-sentinel fields.
++    bool has_sat_vec = false, has_hue_vec = false;
++    for (int i = 0; i < 6; i++) {
++        has_sat_vec = has_sat_vec || l8->saturation_vector_field[i] != 0;
++        has_hue_vec = has_hue_vec || l8->hue_vector_field[i] != 0;
++    }
++    const bool has_clip = l8->clip_trim != 0 || has_sat_vec || has_hue_vec;
++    const bool has_mid  = l8->target_mid_contrast != 0 || has_clip;
++
++    struct pl_dovi_trim entry = {
++        .target_pq     = target_max_pq / 4095.0f,
++        .slope         = (l8->trim_slope > 4095 ? 4095 : l8->trim_slope) / 4096.0f + 0.5f,
++        .offset        = (l8->trim_offset > 4095 ? 4095 : l8->trim_offset) / 4096.0f - 0.5f,
++        .power         = (l8->trim_power > 4095 ? 4095 : l8->trim_power) / 4096.0f + 0.5f,
++        .chroma_weight = (l8->trim_chroma_weight > 4095 ? 4095 : l8->trim_chroma_weight) / 4096.0f - 0.5f,
++        .sat_gain      = (l8->trim_saturation_gain > 4095 ? 4095 : l8->trim_saturation_gain) / 4096.0f - 0.5f,
++        .ms_weight     = ((l8->ms_weight > 4095 ? 4095 : l8->ms_weight) - 2048) / 2048.0f,
++        .mid_contrast  = has_mid ? ((l8->target_mid_contrast > 4095 ? 4095 : l8->target_mid_contrast) / 4096.0f - 0.5f) : 0.0f,
++        .clip_trim     = has_clip ? ((l8->clip_trim > 4095 ? 4095 : l8->clip_trim) / 4096.0f - 0.5f) : 0.0f,
++    };
++    if (has_sat_vec) {
++        for (int i = 0; i < 6; i++)
++            entry.sat_vec[i] = ((int) l8->saturation_vector_field[i] - 128) / 256.0f;
++    }
++    if (has_hue_vec) {
++        for (int i = 0; i < 6; i++)
++            entry.hue_vec[i] = ((int) l8->hue_vector_field[i] - 128) / 256.0f;
++    }
++    pl_hdr_store_dovi_trim(hdr, &entry);
++}
++
++static inline uint16_t pl_avdovi_l8_target_pq(const AVDOVIMetadata *metadata,
++                                              uint8_t target_display_index)
++{
++    // Level 10 explicit custom target display definition takes priority
++    for (int i = 0; i < metadata->num_ext_blocks; i++) {
++        const AVDOVIDmData *ext = av_dovi_get_ext(metadata, i);
++        if (ext->level == 10 && ext->l10.target_display_index == target_display_index &&
++            ext->l10.target_max_pq > 0 && ext->l10.target_max_pq <= 4095)
++            return ext->l10.target_max_pq;
++    }
++    // Standard Dolby Vision CM v4.0 target display index mapping
++    switch (target_display_index) {
++    case 1:  return 2081; // 100 nits SDR BT.709
++    case 18:
++    case 27:
++    case 28: return 2851; // 600 nits
++    case 21:
++    case 48:
++    case 49: return 3079; // 1000 nits
++    case 37:
++    case 38: return 3388; // 2000 nits
++    case 42: return 3696; // 4000 nits
++    default: return 0;
++    }
++}
++
++static inline bool pl_avdovi_map_l9_primaries(const AVDOVIDmLevel9 *l9,
++                                              struct pl_raw_primaries *out_prim)
++{
++    if (!l9 || !out_prim)
++        return false;
++
++    switch (l9->source_primary_index) {
++    case 0:
++        *out_prim = *pl_raw_primaries_get(PL_COLOR_PRIM_DISPLAY_P3);
++        return true;
++    case 1:
++        *out_prim = *pl_raw_primaries_get(PL_COLOR_PRIM_BT_709);
++        return true;
++    case 2:
++        *out_prim = *pl_raw_primaries_get(PL_COLOR_PRIM_BT_2020);
++        return true;
++    case 3:
++        *out_prim = *pl_raw_primaries_get(PL_COLOR_PRIM_DCI_P3);
++        return true;
++    case 255: {
++        const AVColorPrimariesDesc *p = &l9->source_display_primaries;
++        if (p->prim.r.x.den <= 0 || p->prim.r.y.den <= 0 ||
++            p->prim.g.x.den <= 0 || p->prim.g.y.den <= 0 ||
++            p->prim.b.x.den <= 0 || p->prim.b.y.den <= 0 ||
++            p->wp.x.den <= 0     || p->wp.y.den <= 0)
++            return false;
++        struct pl_raw_primaries custom = {
++            .red   = { (float) av_q2d(p->prim.r.x), (float) av_q2d(p->prim.r.y) },
++            .green = { (float) av_q2d(p->prim.g.x), (float) av_q2d(p->prim.g.y) },
++            .blue  = { (float) av_q2d(p->prim.b.x), (float) av_q2d(p->prim.b.y) },
++            .white = { (float) av_q2d(p->wp.x),     (float) av_q2d(p->wp.y)     },
++        };
++        if (!pl_primaries_valid(&custom))
++            return false;
++        *out_prim = custom;
++        return true;
++    }
++    default:
++        return false;
++    }
++}
++#endif
++
+ PL_LIBAV_API void pl_map_avdovi_metadata(struct pl_color_space *color,
+                                          struct pl_color_repr *repr,
+                                          struct pl_dovi_metadata *dovi,
+@@ -1115,11 +1270,68 @@
+         pl_hdr_rescale(PL_HDR_PQ, PL_HDR_NITS, dovi_color->source_min_pq / 4095.0f);
+     color->hdr.max_luma =
+         pl_hdr_rescale(PL_HDR_PQ, PL_HDR_NITS, dovi_color->source_max_pq / 4095.0f);
++    color->hdr.num_dovi_trims = 0;
+ 
+ #if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(59, 12, 100)
++    // Level 6 static HDR10 fallback (useful for P5 / P10.0 streams lacking HDR10 SEI)
++    if ((dovi_ext = av_dovi_find_level(metadata, 6))) {
++        if (!color->hdr.max_cll && dovi_ext->l6.max_cll > 0)
++            color->hdr.max_cll = (float) dovi_ext->l6.max_cll;
++        if (!color->hdr.max_fall && dovi_ext->l6.max_fall > 0)
++            color->hdr.max_fall = (float) dovi_ext->l6.max_fall;
++        if (!(color->hdr.max_luma > 0.0f) && dovi_ext->l6.max_luminance > 0)
++            color->hdr.max_luma = (float) dovi_ext->l6.max_luminance;
++        if (!(color->hdr.min_luma > 0.0f) && dovi_ext->l6.min_luminance > 0)
++            color->hdr.min_luma = dovi_ext->l6.min_luminance / 10000.0f;
++    }
++
++    // Level 9 source mastering display primaries (guides gamut compression)
++    if ((dovi_ext = av_dovi_find_level(metadata, 9)))
++        pl_avdovi_map_l9_primaries(&dovi_ext->l9, &color->hdr.prim);
++
++    // Level 1 scene luminance + CMv4.0 Level 3 signed PQ offsets
+     if ((dovi_ext = av_dovi_find_level(metadata, 1))) {
+-        color->hdr.max_pq_y = dovi_ext->l1.max_pq / 4095.0f;
+-        color->hdr.avg_pq_y = dovi_ext->l1.avg_pq / 4095.0f;
++        int eff_min = dovi_ext->l1.min_pq;
++        int eff_max = dovi_ext->l1.max_pq;
++        int eff_avg = dovi_ext->l1.avg_pq;
++        const AVDOVIDmData *l3 = av_dovi_find_level(metadata, 3);
++        if (l3) {
++            eff_min += (int) l3->l3.min_pq_offset - 2048;
++            eff_max += (int) l3->l3.max_pq_offset - 2048;
++            eff_avg += (int) l3->l3.avg_pq_offset - 2048;
++            eff_min = eff_min < 0 ? 0 : (eff_min > 4095 ? 4095 : eff_min);
++            eff_max = eff_max < 0 ? 0 : (eff_max > 4095 ? 4095 : eff_max);
++            eff_avg = eff_avg < 0 ? 0 : (eff_avg > 4095 ? 4095 : eff_avg);
++            if (eff_max > 0) {
++                if (eff_min > eff_max)
++                    eff_min = eff_max;
++                if (eff_avg < eff_min)
++                    eff_avg = eff_min;
++                if (eff_avg > eff_max)
++                    eff_avg = eff_max;
++            }
++        }
++        color->hdr.max_pq_y = eff_max / 4095.0f;
++        color->hdr.avg_pq_y = eff_avg / 4095.0f;
++    }
++
++    // Prefer CMv4.0 Level 8 trims (with L10 target lookup) over legacy Level 2
++    for (int i = 0; i < metadata->num_ext_blocks; i++) {
++        dovi_ext = av_dovi_get_ext(metadata, i);
++        if (dovi_ext->level == 8) {
++            uint16_t target_pq = pl_avdovi_l8_target_pq(metadata,
++                                                        dovi_ext->l8.target_display_index);
++            pl_hdr_insert_dovi_l8(&color->hdr, target_pq, &dovi_ext->l8);
++        }
++    }
++
++    // Fall back to Level 2 creative trim blocks when no Level 8 trims are present
++    if (!color->hdr.num_dovi_trims) {
++        for (int i = 0; i < metadata->num_ext_blocks; i++) {
++            dovi_ext = av_dovi_get_ext(metadata, i);
++            if (dovi_ext->level == 2)
++                pl_hdr_insert_dovi_l2(&color->hdr, &dovi_ext->l2);
++        }
+     }
+ #endif
+ }
+diff --git a/src/utils/dolbyvision.c b/src/utils/dolbyvision.c
+--- a/src/utils/dolbyvision.c
++++ b/src/utils/dolbyvision.c
+@@ -19,8 +19,57 @@
+ #include <libplacebo/utils/dolbyvision.h>
+ 
+ #ifdef PL_HAVE_LIBDOVI
++#include <math.h>
+ #include <libplacebo/tone_mapping.h>
+ #include <libdovi/rpu_parser.h>
++
++static void store_libdovi_trim(struct pl_hdr_metadata *out,
++                               const struct pl_dovi_trim *entry)
++{
++    if (!isfinite(entry->target_pq) || entry->target_pq <= 0.0f || entry->target_pq > 1.0f)
++        return;
++
++    for (int i = 0; i < out->num_dovi_trims; i++) {
++        if (fabsf(out->dovi_trims[i].target_pq - entry->target_pq) < (1.0f / 4095.0f)) {
++            out->dovi_trims[i] = *entry;
++            return;
++        }
++    }
++
++    if (out->num_dovi_trims >= PL_MAX_DOVI_TRIMS)
++        return;
++
++    int pos = out->num_dovi_trims;
++    while (pos > 0 && out->dovi_trims[pos - 1].target_pq > entry->target_pq) {
++        out->dovi_trims[pos] = out->dovi_trims[pos - 1];
++        pos--;
++    }
++    out->dovi_trims[pos] = *entry;
++    out->num_dovi_trims++;
++}
++
++static uint16_t libdovi_l8_target_pq(const DoviDmData *dm, uint8_t target_display_index)
++{
++    for (size_t i = 0; i < dm->level10.len; i++) {
++        const DoviExtMetadataBlockLevel10 *l10 = dm->level10.list[i];
++        if (l10 && l10->target_display_index == target_display_index &&
++            l10->target_max_pq > 0 && l10->target_max_pq <= 4095)
++            return l10->target_max_pq;
++    }
++    switch (target_display_index) {
++    case 1:  return 2081;
++    case 18:
++    case 27:
++    case 28: return 2851;
++    case 21:
++    case 48:
++    case 49: return 3079;
++    case 37:
++    case 38: return 3388;
++    case 42: return 3696;
++    default: return 0;
++    }
++}
+ #endif
+ 
+ void pl_hdr_metadata_from_dovi_rpu(struct pl_hdr_metadata *out,
+@@ -33,23 +82,120 @@
+         const DoviRpuDataHeader *header = dovi_rpu_get_header(rpu);
+ 
+         if (header && header->vdr_dm_metadata_present_flag) {
+-            // Profile 4 reshaping isn't done as it is a dual layer format.
+-            // However there are still unknowns on its EOTF, so it cannot be enabled.
+-            //
+-            // For profile 7, the brightness metadata can still be used as most
+-            // titles are going to have accurate metadata<->image brightness,
+-            // with the exception of some titles that require the enhancement layer
+-            // to be processed to restore the intended brightness, which would then
+-            // match the metadata values.
+             if (header->guessed_profile == 4) {
+                 goto done;
+             }
+ 
+             const DoviVdrDmData *vdr_dm_data = dovi_rpu_get_vdr_dm_data(rpu);
+-            if (vdr_dm_data->dm_data.level1) {
+-                const DoviExtMetadataBlockLevel1 *l1 = vdr_dm_data->dm_data.level1;
+-                out->max_pq_y = l1->max_pq / 4095.0f;
+-                out->avg_pq_y = l1->avg_pq / 4095.0f;
++            const DoviDmData *dm = &vdr_dm_data->dm_data;
++            if (dm->level6) {
++                const DoviExtMetadataBlockLevel6 *l6 = dm->level6;
++                if (!out->max_cll && l6->max_content_light_level > 0)
++                    out->max_cll = (float) l6->max_content_light_level;
++                if (!out->max_fall && l6->max_frame_average_light_level > 0)
++                    out->max_fall = (float) l6->max_frame_average_light_level;
++                if (!(out->max_luma > 0.0f) && l6->max_display_mastering_luminance > 0)
++                    out->max_luma = (float) l6->max_display_mastering_luminance;
++                if (!(out->min_luma > 0.0f) && l6->min_display_mastering_luminance > 0)
++                    out->min_luma = l6->min_display_mastering_luminance / 10000.0f;
++            }
++            if (dm->level9) {
++                const DoviExtMetadataBlockLevel9 *l9 = dm->level9;
++                switch (l9->source_primary_index) {
++                case 0: out->prim = *pl_raw_primaries_get(PL_COLOR_PRIM_DISPLAY_P3); break;
++                case 1: out->prim = *pl_raw_primaries_get(PL_COLOR_PRIM_BT_709); break;
++                case 2: out->prim = *pl_raw_primaries_get(PL_COLOR_PRIM_BT_2020); break;
++                case 3: out->prim = *pl_raw_primaries_get(PL_COLOR_PRIM_DCI_P3); break;
++                case 255:
++                    if (l9->length >= 17) {
++                        struct pl_raw_primaries custom = {
++                            .red   = { l9->source_primary_red_x / 32767.0f,   l9->source_primary_red_y / 32767.0f },
++                            .green = { l9->source_primary_green_x / 32767.0f, l9->source_primary_green_y / 32767.0f },
++                            .blue  = { l9->source_primary_blue_x / 32767.0f,  l9->source_primary_blue_y / 32767.0f },
++                            .white = { l9->source_primary_white_x / 32767.0f, l9->source_primary_white_y / 32767.0f },
++                        };
++                        if (pl_primaries_valid(&custom))
++                            out->prim = custom;
++                    }
++                    break;
++                default: break;
++                }
++            }
++            if (dm->level1) {
++                int eff_min = dm->level1->min_pq;
++                int eff_max = dm->level1->max_pq;
++                int eff_avg = dm->level1->avg_pq;
++                if (dm->level3) {
++                    eff_min += (int) dm->level3->min_pq_offset - 2048;
++                    eff_max += (int) dm->level3->max_pq_offset - 2048;
++                    eff_avg += (int) dm->level3->avg_pq_offset - 2048;
++                    eff_min = PL_CLAMP(eff_min, 0, 4095);
++                    eff_max = PL_CLAMP(eff_max, 0, 4095);
++                    eff_avg = PL_CLAMP(eff_avg, 0, 4095);
++                    if (eff_max > 0) {
++                        eff_min = PL_MIN(eff_min, eff_max);
++                        eff_avg = PL_CLAMP(eff_avg, eff_min, eff_max);
++                    }
++                }
++                out->max_pq_y = eff_max / 4095.0f;
++                out->avg_pq_y = eff_avg / 4095.0f;
++            }
++            out->num_dovi_trims = 0;
++            for (size_t i = 0; i < dm->level8.len; i++) {
++                const DoviExtMetadataBlockLevel8 *l8 = dm->level8.list[i];
++                if (!l8)
++                    continue;
++                uint16_t target_pq = libdovi_l8_target_pq(dm, l8->target_display_index);
++                if (target_pq == 0 || target_pq > 4095)
++                    continue;
++                struct pl_dovi_trim entry = {
++                    .target_pq     = target_pq / 4095.0f,
++                    .slope         = (l8->trim_slope > 4095 ? 4095 : l8->trim_slope) / 4096.0f + 0.5f,
++                    .offset        = (l8->trim_offset > 4095 ? 4095 : l8->trim_offset) / 4096.0f - 0.5f,
++                    .power         = (l8->trim_power > 4095 ? 4095 : l8->trim_power) / 4096.0f + 0.5f,
++                    .chroma_weight = (l8->trim_chroma_weight > 4095 ? 4095 : l8->trim_chroma_weight) / 4096.0f - 0.5f,
++                    .sat_gain      = (l8->trim_saturation_gain > 4095 ? 4095 : l8->trim_saturation_gain) / 4096.0f - 0.5f,
++                    .ms_weight     = ((l8->ms_weight > 4095 ? 4095 : l8->ms_weight) - 2048) / 2048.0f,
++                    .mid_contrast  = l8->length >= 12 ? ((l8->target_mid_contrast > 4095 ? 4095 : l8->target_mid_contrast) / 4096.0f - 0.5f) : 0.0f,
++                    .clip_trim     = l8->length >= 13 ? ((l8->clip_trim > 4095 ? 4095 : l8->clip_trim) / 4096.0f - 0.5f) : 0.0f,
++                };
++                if (l8->length >= 19) {
++                    const uint8_t sv[6] = {
++                        l8->saturation_vector_field0, l8->saturation_vector_field1,
++                        l8->saturation_vector_field2, l8->saturation_vector_field3,
++                        l8->saturation_vector_field4, l8->saturation_vector_field5,
++                    };
++                    for (int k = 0; k < 6; k++)
++                        entry.sat_vec[k] = ((int) sv[k] - 128) / 256.0f;
++                }
++                if (l8->length >= 25) {
++                    const uint8_t hv[6] = {
++                        l8->hue_vector_field0, l8->hue_vector_field1,
++                        l8->hue_vector_field2, l8->hue_vector_field3,
++                        l8->hue_vector_field4, l8->hue_vector_field5,
++                    };
++                    for (int k = 0; k < 6; k++)
++                        entry.hue_vec[k] = ((int) hv[k] - 128) / 256.0f;
++                }
++                store_libdovi_trim(out, &entry);
++            }
++            if (!out->num_dovi_trims) {
++                for (size_t i = 0; i < dm->level2.len; i++) {
++                    const DoviExtMetadataBlockLevel2 *l2 = dm->level2.list[i];
++                    if (!l2 || l2->target_max_pq == 0 || l2->target_max_pq > 4095)
++                        continue;
++                    struct pl_dovi_trim entry = {
++                        .target_pq     = l2->target_max_pq / 4095.0f,
++                        .slope         = (l2->trim_slope > 4095 ? 4095 : l2->trim_slope) / 4096.0f + 0.5f,
++                        .offset        = (l2->trim_offset > 4095 ? 4095 : l2->trim_offset) / 4096.0f - 0.5f,
++                        .power         = (l2->trim_power > 4095 ? 4095 : l2->trim_power) / 4096.0f + 0.5f,
++                        .chroma_weight = (l2->trim_chroma_weight > 4095 ? 4095 : l2->trim_chroma_weight) / 4096.0f - 0.5f,
++                        .sat_gain      = (l2->trim_saturation_gain > 4095 ? 4095 : l2->trim_saturation_gain) / 4096.0f - 0.5f,
++                        .ms_weight     = (l2->ms_weight < 0) ? 0.0f
++                                       : ((l2->ms_weight > 4095 ? 4095 : l2->ms_weight) - 2048) / 2048.0f,
++                    };
++                    store_libdovi_trim(out, &entry);
++                }
+             }
+ 
+             dovi_rpu_free_vdr_dm_data(vdr_dm_data);
+diff --git a/src/shaders/colorspace.c b/src/shaders/colorspace.c
+--- a/src/shaders/colorspace.c
++++ b/src/shaders/colorspace.c
+@@ -1909,6 +1909,166 @@
+     pl_free(tmp);
+ }
+ 
++static inline bool dovi_trim_has_vectors(const struct pl_dovi_trim *t)
++{
++    for (int i = 0; i < 6; i++) {
++        if (fabsf(t->sat_vec[i]) > 1e-4f || fabsf(t->hue_vec[i]) > 1e-4f)
++            return true;
++    }
++    return false;
++}
++
++static inline bool dovi_trim_is_neutral(const struct pl_dovi_trim *t)
++{
++    return fabsf(t->slope - 1.0f)  < 1e-4f &&
++           fabsf(t->offset)        < 1e-4f &&
++           fabsf(t->power - 1.0f)  < 1e-4f &&
++           fabsf(t->chroma_weight) < 1e-4f &&
++           fabsf(t->sat_gain)      < 1e-4f &&
++           fabsf(t->mid_contrast)  < 1e-4f &&
++           fabsf(t->clip_trim)     < 1e-4f &&
++           !dovi_trim_has_vectors(t);
++}
++
++// Resolve effective Dolby Vision Level 2 / Level 8 creative trim for the
++// target display peak (SMPTE ST 2094-10 & CMv4.0 L8). Returns true only when
++// a non-neutral trim applies.
++static bool resolve_dovi_trim(const struct pl_color_space *src,
++                              const struct pl_color_space *dst,
++                              bool dst_is_passthrough_pq,
++                              struct pl_dovi_trim *out)
++{
++    if (!src->hdr.num_dovi_trims || dst->hdr.num_dovi_trims || !pl_color_space_is_hdr(src))
++        return false;
++
++    const float src_max_pq = PL_CLAMP(
++        pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, src->hdr.max_luma), 0.0f, 1.0f);
++    const float eps_pq = 16.0f / 4095.0f;
++
++    struct pl_dovi_trim anchors[PL_MAX_DOVI_TRIMS + 1];
++    int num = 0;
++    const int n_in = PL_MIN(src->hdr.num_dovi_trims, PL_MAX_DOVI_TRIMS);
++    for (int i = 0; i < n_in; i++) {
++        struct pl_dovi_trim t = src->hdr.dovi_trims[i];
++        if (!isfinite(t.target_pq) || t.target_pq <= 0.0f || t.target_pq > 1.0f ||
++            !isfinite(t.slope) || !isfinite(t.offset) || !isfinite(t.power) ||
++            !isfinite(t.chroma_weight) || !isfinite(t.sat_gain) ||
++            !isfinite(t.ms_weight) || !isfinite(t.mid_contrast) || !isfinite(t.clip_trim))
++            continue;
++        bool vec_ok = true;
++        for (int k = 0; k < 6; k++) {
++            if (!isfinite(t.sat_vec[k]) || !isfinite(t.hue_vec[k])) {
++                vec_ok = false;
++                break;
++            }
++            t.sat_vec[k] = PL_CLAMP(t.sat_vec[k], -0.5f, 0.5f);
++            t.hue_vec[k] = PL_CLAMP(t.hue_vec[k], -0.5f, 0.5f);
++        }
++        if (!vec_ok)
++            continue;
++        t.slope         = PL_CLAMP(t.slope, 0.5f, 1.5f);
++        t.offset        = PL_CLAMP(t.offset, -0.5f, 0.5f);
++        t.power         = PL_CLAMP(t.power, 0.5f, 1.5f);
++        t.chroma_weight = PL_CLAMP(t.chroma_weight, -0.5f, 0.5f);
++        t.sat_gain      = PL_CLAMP(t.sat_gain, -0.5f, 0.5f);
++        t.ms_weight     = PL_CLAMP(t.ms_weight, -1.0f, 1.0f);
++        t.mid_contrast  = PL_CLAMP(t.mid_contrast, -0.5f, 0.5f);
++        t.clip_trim     = PL_CLAMP(t.clip_trim, -0.5f, 0.5f);
++        int pos = num;
++        while (pos > 0 && anchors[pos - 1].target_pq > t.target_pq) {
++            anchors[pos] = anchors[pos - 1];
++            pos--;
++        }
++        anchors[pos] = t;
++        num++;
++    }
++    if (!num)
++        return false;
++
++    if (dst_is_passthrough_pq) {
++        // Native HDR PQ passthrough (no explicit display target peak): only
++        // apply an explicit mastering-peak trim matching source_max_pq (e.g.
++        // UHD BD P7 FEL whose HDR10 BL was generated with a 1000-nit L2 trim).
++        // Titles without an explicit trim at source_max_pq stay bit-identical.
++        int best = -1;
++        float best_diff = eps_pq;
++        for (int i = 0; i < num; i++) {
++            const float diff = fabsf(anchors[i].target_pq - src_max_pq);
++            if (diff <= best_diff) {
++                best_diff = diff;
++                best = i;
++            }
++        }
++        if (best < 0 || dovi_trim_is_neutral(&anchors[best]))
++            return false;
++        *out = anchors[best];
++        return true;
++    }
++
++    // Display-targeted output (SDR or peak-adapted HDR): insert an implicit
++    // neutral anchor at source_max_pq when no explicit trim targets it, then
++    // interpolate linearly in target PQ space.
++    bool has_src_anchor = false;
++    for (int i = 0; i < num; i++) {
++        if (fabsf(anchors[i].target_pq - src_max_pq) <= eps_pq) {
++            has_src_anchor = true;
++            break;
++        }
++    }
++    if (!has_src_anchor && src_max_pq > 0.0f) {
++        struct pl_dovi_trim neutral = {
++            .target_pq = src_max_pq,
++            .slope     = 1.0f,
++            .power     = 1.0f,
++        };
++        int pos = num;
++        while (pos > 0 && anchors[pos - 1].target_pq > neutral.target_pq) {
++            anchors[pos] = anchors[pos - 1];
++            pos--;
++        }
++        anchors[pos] = neutral;
++        num++;
++    }
++
++    const float dst_pq = PL_CLAMP(
++        pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, dst->hdr.max_luma), 0.0f, 1.0f);
++
++    struct pl_dovi_trim res = {0};
++    if (dst_pq <= anchors[0].target_pq) {
++        res = anchors[0];
++    } else if (dst_pq >= anchors[num - 1].target_pq) {
++        res = anchors[num - 1];
++    } else {
++        res = anchors[0];
++        for (int i = 0; i + 1 < num; i++) {
++            if (dst_pq >= anchors[i].target_pq && dst_pq <= anchors[i + 1].target_pq) {
++                const float span = anchors[i + 1].target_pq - anchors[i].target_pq;
++                const float f = span > 1e-6f
++                    ? (dst_pq - anchors[i].target_pq) / span : 0.0f;
++                res.target_pq     = dst_pq;
++                res.slope         = PL_MIX(anchors[i].slope, anchors[i + 1].slope, f);
++                res.offset        = PL_MIX(anchors[i].offset, anchors[i + 1].offset, f);
++                res.power         = PL_MIX(anchors[i].power, anchors[i + 1].power, f);
++                res.chroma_weight = PL_MIX(anchors[i].chroma_weight, anchors[i + 1].chroma_weight, f);
++                res.sat_gain      = PL_MIX(anchors[i].sat_gain, anchors[i + 1].sat_gain, f);
++                res.ms_weight     = PL_MIX(anchors[i].ms_weight, anchors[i + 1].ms_weight, f);
++                res.mid_contrast  = PL_MIX(anchors[i].mid_contrast, anchors[i + 1].mid_contrast, f);
++                res.clip_trim     = PL_MIX(anchors[i].clip_trim, anchors[i + 1].clip_trim, f);
++                for (int k = 0; k < 6; k++) {
++                    res.sat_vec[k] = PL_MIX(anchors[i].sat_vec[k], anchors[i + 1].sat_vec[k], f);
++                    res.hue_vec[k] = PL_MIX(anchors[i].hue_vec[k], anchors[i + 1].hue_vec[k], f);
++                }
++                break;
++            }
++        }
++    }
++
++    if (dovi_trim_is_neutral(&res))
++        return false;
++    *out = res;
++    return true;
++}
++
+ void pl_shader_color_map_ex(pl_shader sh, const struct pl_color_map_params *params,
+                             const struct pl_color_map_args *args)
+ {
+@@ -1916,6 +2076,9 @@
+         return;
+ 
+     struct pl_color_space src = args->src, dst = args->dst;
++    const bool dst_unbounded_pq =
++        args->dst.transfer == PL_COLOR_TRC_PQ &&
++        (args->dst.hdr.max_luma == 0.0f || args->dst.hdr.max_luma >= 9999.0f);
+     struct sh_color_map_obj *obj = NULL;
+     if (args->state) {
+         // Authored dynamic metadata takes precedence over the measurement,
+@@ -1937,7 +2100,18 @@
+     }
+ 
+     pl_color_space_infer_map(&src, &dst);
+-    if (pl_color_space_equal(&src, &dst)) {
++
++    struct pl_dovi_trim dovi_trim = {0};
++    const bool need_dovi_trim =
++        resolve_dovi_trim(&src, &dst, dst_unbounded_pq, &dovi_trim);
++    if (!need_dovi_trim) {
++        // Strip neutral/inactive trims from local copies so downstream equality
++        // checks and LUT caches behave identically to untrimmed HDR.
++        src.hdr.num_dovi_trims = 0;
++        dst.hdr.num_dovi_trims = 0;
++    }
++
++    if (!need_dovi_trim && pl_color_space_equal(&src, &dst)) {
+         if (args->prelinearized)
+             pl_shader_delinearize(sh, &dst);
+         return;
+@@ -2006,10 +2180,10 @@
+         }
+     }
+ 
+-    // Physical output floor: under an active dynamic target the curve maps
+-    // into a virtual range, and the display black adaptation must keep
+-    // referring to the display's real range.
++    // Physical output range before virtual dynamic-target expansion: post-tonemap
++    // creative trims normalize against the display's real PQ range.
+     const float out_min_phys = tone.output_min;
++    const float out_max_phys = tone.output_max;
+     float dt_exposure = 1.0f;
+ 
+     float scene_avg = src.hdr.scene_avg;
+@@ -2174,7 +2348,7 @@
+     }
+ 
+     // Fast path: simply convert between primaries (if needed)
+-    if (!need_tone_map && !need_gamut_map) {
++    if (!need_tone_map && !need_gamut_map && !need_dovi_trim) {
+         if (src.primaries != dst.primaries) {
+             sh_describe(sh, "colorspace conversion");
+             pl_matrix3x3_mul(&lms2rgb, &rgb2lms);
+@@ -2183,8 +2357,9 @@
+         goto done;
+     }
+ 
++    const bool use_mast_rgb = use_mast_space && (need_tone_map || need_gamut_map);
+     // Convert the pixel into the tone-mapping RGB space.
+-    if (use_mast_space) {
++    if (use_mast_rgb) {
+         GLSL("color.rgb = "$" * color.rgb; \n", SH_MAT3(space_mat));
+         rgb2lms = pl_ipt_rgb2lms(src_space);
+     }
+@@ -2192,7 +2367,8 @@
+     // Mastering-peak soft clip: reproduce the as-mastered appearance by
+     // folding per-channel excursions above the mastering display's peak
+     // back toward it.
+-    float mclip = PL_CLAMP(params->mastering_clip, 0.0f, 1.0f);
++    float mclip = (need_tone_map || need_gamut_map)
++        ? PL_CLAMP(params->mastering_clip, 0.0f, 1.0f) : 0.0f;
+     const float master_nits = args->src.hdr.max_luma;
+     if (mclip > 0.0f && master_nits > 0.0f && master_nits < 9999.0f &&
+         obj && obj->peak.max_y_pq > 0.0f)
+@@ -2394,6 +2570,103 @@
+         ipt_convert(sh, rgb2lms_i, lms2ipt, false);
+     }
+ 
++    if (need_dovi_trim) {
++        sh_describe(sh, "dolby vision trim");
++        // Post-tonemap, pre-gamut-map Dolby Vision L2/L8 creative trim in target
++        // display-normalized IPT-PQ space. Running after tone mapping avoids double
++        // compression and avoids pre-gamut LMS/RGB hard clipping, while feeding
++        // trimmed IPT directly into libplacebo's perceptual 3D ICh gamut mapper.
++        // All trim uniforms are dynamic so shot-by-shot metadata updates never
++        // recompile pipelines.
++        const float dv_t_min = out_min_phys;
++        const float dv_t_max = dst_unbounded_pq
++            ? PL_CLAMP(pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, src.hdr.max_luma),
++                       out_min_phys + 1e-4f, 1.0f)
++            : out_max_phys;
++        const float dv_t_span = fmaxf(dv_t_max - dv_t_min, 1e-4f);
++        const float s_eff = 1.0f + 0.35f * (dovi_trim.slope - 1.0f);
++        const float o_eff = 0.50f * dovi_trim.offset;
++        const float p_eff = 1.0f + 0.50f * (dovi_trim.power - 1.0f);
++        const float mc_eff = 0.35f * dovi_trim.mid_contrast;
++        const float cl_eff = 0.20f * dovi_trim.clip_trim;
++        const float c_exp = PL_CLAMP(1.0f - 0.50f * dovi_trim.chroma_weight, 0.50f, 1.50f);
++        const float sat_mul = PL_CLAMP(1.0f + 0.50f * dovi_trim.sat_gain, 0.50f, 1.50f);
++        const float vec_active = dovi_trim_has_vectors(&dovi_trim) ? 1.0f : 0.0f;
++
++        GLSL("// Dolby Vision L2/L8 post-tonemap creative trim               \n"
++             "{                                                              \n"
++             "float dv_i0 = max(ipt.x, 0.0);                                 \n"
++             "float dv_tmin = "$";                                           \n"
++             "float dv_tspan = "$";                                          \n"
++             "float dv_u_raw = max(dv_i0 - dv_tmin, 0.0) / dv_tspan;         \n"
++             "float dv_head = max(dv_u_raw - 1.0, 0.0);                      \n"
++             "float dv_u = min(dv_u_raw, 1.0);                               \n"
++             "float dv_o = "$";                                              \n"
++             "float dv_lift = dv_o > 0.0 ? dv_o * smoothstep(0.0, 0.004, dv_u) : dv_o; \n"
++             "float dv_u1 = clamp(dv_u * "$" + dv_lift * (1.0 - dv_u), 0.0, 1.0); \n"
++             "dv_u1 = pow(dv_u1, "$");                                       \n"
++             "dv_u1 = clamp(dv_u1 + "$" * 4.0 * dv_u1 * (1.0 - dv_u1) * (2.0 * dv_u1 - 1.0), 0.0, 1.0); \n"
++             "float dv_cl = "$";                                             \n"
++             "float dv_knee = mix(1.0, 1.0 / (1.0 - dv_cl), smoothstep(0.5, 1.0, dv_u1)); \n"
++             "dv_u1 = clamp(dv_u1 * dv_knee, 0.0, 1.0);                      \n"
++             "float dv_i1 = min(dv_tmin + (dv_u1 + dv_head) * dv_tspan, 1.0);\n"
++             "float dv_r = dv_i0 > 1e-4 ? clamp(dv_i1 / dv_i0, 0.25, 2.5) : 1.0; \n"
++             "float dv_cs = clamp("$" * pow(dv_r, "$"), 0.25, 1.75)          \n"
++             "              * smoothstep(0.0, 1e-4, dv_i1);                  \n"
++             "ipt.x = dv_i1;                                                 \n"
++             "ipt.yz *= dv_cs;                                               \n"
++             "if ("$" > 0.5) {                                               \n"
++             "    float dv_c = length(ipt.yz);                               \n"
++             "    if (dv_c > 1e-5) {                                         \n"
++             "        float dv_h = atan(ipt.z, ipt.y);                       \n"
++             "        if (dv_h < 0.712093) dv_h += 6.2831853;                \n"
++             "        const float dv_ang[7] = float[7](                      \n"
++             "            0.712093, 1.797564, 2.253188,                      \n"
++             "            3.524933, 4.464413, 5.758760, 6.995278);           \n"
++             "        float dv_sv[6] = float[6]("$","$","$","$","$","$");    \n"
++             "        float dv_hv[6] = float[6]("$","$","$","$","$","$");    \n"
++             "        float dv_ws = 0.0, dv_wh = 0.0;                        \n"
++             "        for (int k = 0; k < 6; k++) {                          \n"
++             "            if (dv_h >= dv_ang[k] && dv_h < dv_ang[k + 1]) {   \n"
++             "                float t = smoothstep(0.0, 1.0,                 \n"
++             "                    (dv_h - dv_ang[k]) / (dv_ang[k + 1] - dv_ang[k])); \n"
++             "                int kn = k == 5 ? 0 : k + 1;                   \n"
++             "                dv_ws = mix(dv_sv[k], dv_sv[kn], t);           \n"
++             "                dv_wh = mix(dv_hv[k], dv_hv[kn], t);           \n"
++             "                break;                                         \n"
++             "            }                                                  \n"
++             "        }                                                      \n"
++             "        float dv_vs = clamp(1.0 + 0.5 * dv_ws, 0.5, 1.5);      \n"
++             "        float dv_da = dv_wh * 0.52359878;                      \n"
++             "        float dv_ca = cos(dv_da), dv_sa = sin(dv_da);          \n"
++             "        ipt.yz = mat2(dv_ca, dv_sa, -dv_sa, dv_ca) * (ipt.yz * dv_vs); \n"
++             "    }                                                          \n"
++             "}                                                              \n"
++             "}                                                              \n",
++             SH_FLOAT_DYN(dv_t_min),
++             SH_FLOAT_DYN(dv_t_span),
++             SH_FLOAT_DYN(o_eff),
++             SH_FLOAT_DYN(s_eff),
++             SH_FLOAT_DYN(p_eff),
++             SH_FLOAT_DYN(mc_eff),
++             SH_FLOAT_DYN(cl_eff),
++             SH_FLOAT_DYN(sat_mul),
++             SH_FLOAT_DYN(c_exp),
++             SH_FLOAT_DYN(vec_active),
++             SH_FLOAT_DYN(dovi_trim.sat_vec[0]),
++             SH_FLOAT_DYN(dovi_trim.sat_vec[1]),
++             SH_FLOAT_DYN(dovi_trim.sat_vec[2]),
++             SH_FLOAT_DYN(dovi_trim.sat_vec[3]),
++             SH_FLOAT_DYN(dovi_trim.sat_vec[4]),
++             SH_FLOAT_DYN(dovi_trim.sat_vec[5]),
++             SH_FLOAT_DYN(dovi_trim.hue_vec[0]),
++             SH_FLOAT_DYN(dovi_trim.hue_vec[1]),
++             SH_FLOAT_DYN(dovi_trim.hue_vec[2]),
++             SH_FLOAT_DYN(dovi_trim.hue_vec[3]),
++             SH_FLOAT_DYN(dovi_trim.hue_vec[4]),
++             SH_FLOAT_DYN(dovi_trim.hue_vec[5]));
++    }
++
+     if (need_gamut_map) {
+         const struct pl_gamut_map_function *fun = gamut.function;
+         sh_describef(sh, "gamut map (%s)", fun->name);
+diff --git a/src/tests/colorspace.c b/src/tests/colorspace.c
+--- a/src/tests/colorspace.c
++++ b/src/tests/colorspace.c
+@@ -713,4 +713,37 @@
+     TEST_METADATA(bogus_vals, PL_HDR_METADATA_HDR10, PL_COLOR_HDR_BLACK, 10000, 0);
+     TEST_METADATA(bogus_flip, PL_HDR_METADATA_HDR10, PL_COLOR_HDR_BLACK, 10000, 0);
+     TEST_METADATA(bogus_sign, PL_HDR_METADATA_HDR10, PL_COLOR_HDR_BLACK, PL_COLOR_HLG_PEAK, 0);
++
++    // Test Dolby Vision L2/L8 trim equality and merge semantics (including CMv4.0 fields)
++    struct pl_hdr_metadata dovi_a = pl_hdr_metadata_empty;
++    struct pl_hdr_metadata dovi_b = pl_hdr_metadata_empty;
++    REQUIRE(pl_hdr_metadata_equal(&dovi_a, &dovi_b));
++
++    dovi_a.num_dovi_trims = 2;
++    dovi_a.dovi_trims[0] = (struct pl_dovi_trim) {
++        .target_pq = 2081.0f / 4095.0f,
++        .slope = 1.1272f, .offset = -0.0708f, .power = 1.0374f,
++        .chroma_weight = -0.4265f, .sat_gain = -0.0710f,
++        .ms_weight = -0.75f, .mid_contrast = 0.125f, .clip_trim = -0.10f,
++        .sat_vec = { 0.10f, -0.05f, 0.0f, 0.08f, -0.12f, 0.04f },
++        .hue_vec = { -0.05f, 0.06f, 0.0f, -0.04f, 0.09f, -0.02f },
++    };
++    dovi_a.dovi_trims[1] = (struct pl_dovi_trim) {
++        .target_pq = 3079.0f / 4095.0f,
++        .slope = 1.0298f, .offset = -0.0457f, .power = 1.0151f,
++        .chroma_weight = 0.0701f, .sat_gain = 0.0801f,
++        .ms_weight = 1.0f,
++    };
++    REQUIRE(!pl_hdr_metadata_equal(&dovi_a, &dovi_b));
++    pl_hdr_metadata_merge(&dovi_b, &dovi_a);
++    REQUIRE(pl_hdr_metadata_equal(&dovi_a, &dovi_b));
++    dovi_b.dovi_trims[1].offset = -0.02f;
++    REQUIRE(!pl_hdr_metadata_equal(&dovi_a, &dovi_b));
++    dovi_b.dovi_trims[1].offset = dovi_a.dovi_trims[1].offset;
++    REQUIRE(pl_hdr_metadata_equal(&dovi_a, &dovi_b));
++    dovi_b.dovi_trims[0].mid_contrast = 0.20f;
++    REQUIRE(!pl_hdr_metadata_equal(&dovi_a, &dovi_b));
++    dovi_b.dovi_trims[0].mid_contrast = dovi_a.dovi_trims[0].mid_contrast;
++    dovi_b.dovi_trims[0].hue_vec[4] = 0.15f;
++    REQUIRE(!pl_hdr_metadata_equal(&dovi_a, &dovi_b));
+ }

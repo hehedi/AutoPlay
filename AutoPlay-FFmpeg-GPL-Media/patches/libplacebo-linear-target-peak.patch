@@ -1,0 +1,87 @@
+diff --git a/libavfilter/vf_libplacebo.c b/libavfilter/vf_libplacebo.c
+--- a/libavfilter/vf_libplacebo.c
++++ b/libavfilter/vf_libplacebo.c
+@@ -35,6 +35,7 @@
+ 
+ #include <libplacebo/options.h>
+ #include <libplacebo/renderer.h>
++#include <libplacebo/shaders/custom.h>
+ #include <libplacebo/utils/libav.h>
+ #include <libplacebo/utils/frame_queue.h>
+ #include <libplacebo/vulkan.h>
+@@ -1000,6 +1001,32 @@
+ #endif
+ }
+ 
++static struct pl_hook_res linear_peak_normalize_hook(void *priv,
++                                                     const struct pl_hook_params *params)
++{
++    const float *scale_bias = priv;
++    struct pl_shader_var var = {
++        .var     = pl_var_vec2("ac_linear_norm"),
++        .data    = scale_bias,
++        .dynamic = true,
++    };
++    struct pl_custom_shader shader = {
++        .description   = "linear target peak normalization",
++        .body          = "color.rgb = max(color.rgb * ac_linear_norm.x + vec3(ac_linear_norm.y), vec3(0.0));\n",
++        .input         = PL_SHADER_SIG_COLOR,
++        .output        = PL_SHADER_SIG_COLOR,
++        .variables     = &var,
++        .num_variables = 1,
++    };
++    if (!pl_shader_custom(params->sh, &shader))
++        return (struct pl_hook_res) { .failed = true };
++    /* Modify params->sh in place; returning PL_HOOK_SIG_NONE avoids the
++     * non-resizable stage output_w/h check on resizable img->sh shaders. */
++    return (struct pl_hook_res) {
++        .output = PL_HOOK_SIG_NONE,
++    };
++}
++
+ static int output_frame(AVFilterContext *ctx, int64_t pts)
+ {
+     int err = 0, ok, changed = 0;
+@@ -1151,6 +1178,42 @@
+ 
+     /* Draw first frame opaque, others with blending */
+     struct pl_render_params tmp_params = opts->params;
++    /* AutoCard: when rendering linear FP16 with an explicit target_peak (e.g.
++     * direct-display 100-nit GPU SDR), fuse a zero-FBO PL_HOOK_OUTPUT stage that
++     * rescales [csp_min, csp_max] in PL_HDR_NORM to [0.0, 1.0], matching
++     * pl_shader_delinearize's black-scaled SDR range to the last ULP. */
++    float linear_norm[2] = { 1.0f, 0.0f };
++    struct pl_hook linear_peak_hook = {
++        .stages    = PL_HOOK_OUTPUT,
++        .input     = PL_HOOK_SIG_COLOR,
++        .hook      = linear_peak_normalize_hook,
++        .priv      = linear_norm,
++        .signature = 0x41434c4e504b3031ULL,
++    };
++    const struct pl_hook *merged_hooks[16];
++    if (s->target_peak > 0.0f && target.color.transfer == PL_COLOR_TRC_LINEAR &&
++        !use_linear_compositor && tmp_params.num_hooks < (int) FF_ARRAY_ELEMS(merged_hooks)) {
++        float csp_min = 0.0f, csp_max = 1.0f;
++        float hdr_black_norm = pl_hdr_rescale(PL_HDR_NITS, PL_HDR_NORM, PL_COLOR_HDR_BLACK);
++        float span;
++        pl_color_space_nominal_luma_ex(pl_nominal_luma_params(
++            .color    = &target.color,
++            .metadata = PL_HDR_METADATA_HDR10,
++            .scaling  = PL_HDR_NORM,
++            .out_min  = &csp_min,
++            .out_max  = &csp_max,
++        ));
++        if (csp_min <= hdr_black_norm)
++            csp_min = 0.0f;
++        span = fmaxf(csp_max - csp_min, 1e-6f);
++        linear_norm[0] = 1.0f / span;
++        linear_norm[1] = -csp_min / span;
++        for (int h = 0; h < tmp_params.num_hooks; h++)
++            merged_hooks[h] = tmp_params.hooks[h];
++        merged_hooks[tmp_params.num_hooks] = &linear_peak_hook;
++        tmp_params.hooks = merged_hooks;
++        tmp_params.num_hooks++;
++    }
+     for (int i = 0; i < s->nb_inputs; i++) {
+         LibplaceboInput *in = &s->inputs[i];
+         if (s->dolby_enhancement && i == 1)

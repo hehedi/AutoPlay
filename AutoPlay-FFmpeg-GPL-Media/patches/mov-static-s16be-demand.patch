@@ -1,0 +1,232 @@
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -11974,6 +11974,7 @@
+ extern const FFInputFormat ff_mov_demuxer;
+ uint32_t avformat_ap_mov_audio_demand_abi_version(void);
+ int avformat_ap_mov_read_selected_audio(AVFormatContext *s,AVPacket *packet,unsigned audio_index);
++int avformat_ap_mov_prepare_selected_s16be(AVFormatContext *s, unsigned audio_index);
+ #ifdef AP_MOV_AUDIO_DIAGNOSTICS
+ typedef struct APMovAudioState {
+     unsigned guards,packet_buffer,raw_buffer,parse_buffer;
+@@ -12012,7 +12013,109 @@
+            (config.ext_object_type != AOT_SBR || config.sbr == 0);
+ }
+ 
+-static unsigned ap_mov_audio_guards(AVFormatContext *s,unsigned audio_index)
++/* 静态相机 MP4 允许一个与实际音画流无关的有界 nrtm 元数据项。 */
++static int ap_mov_sony_interrupted(const AVFormatContext *s)
++{
++    return s->interrupt_callback.callback && s->interrupt_callback.callback(s->interrupt_callback.opaque);
++}
++
++static int ap_mov_sony_opaque_item(const MOVContext *mov, int64_t length)
++{
++    if (mov->nb_heif_item != 1 || !mov->heif_item || !mov->heif_item[0] ||
++        mov->nb_heif_grid || mov->primary_item_id >= 0 || mov->idat_offset <= 0)
++        return 0;
++    const HEIFItem *item = mov->heif_item[0];
++    if (item->st || item->nb_iref_list || !item->is_idat_relative || item->extent_offset < 0 ||
++        item->extent_length <= 0 || item->extent_length > 65536)
++        return 0;
++    return length > mov->idat_offset && item->extent_offset <= length - mov->idat_offset &&
++           item->extent_length <= length - mov->idat_offset - item->extent_offset;
++}
++
++static unsigned ap_mov_sony_pcm_guards(AVFormatContext *s, unsigned selected, int64_t length)
++{
++    const MOVContext *mov = s->priv_data;
++    AVStream *audio = s->streams[selected];
++    const AVCodecParameters *pcm = audio->codecpar;
++    const FFStream *audio_stream = ffstream(audio);
++    const AVRational one_sample = {1, 48000};
++    if (pcm->codec_type != AVMEDIA_TYPE_AUDIO || pcm->codec_id != AV_CODEC_ID_PCM_S16BE ||
++        pcm->format != AV_SAMPLE_FMT_S16 || pcm->sample_rate != 48000 ||
++        pcm->bits_per_coded_sample != 16 || (pcm->bits_per_raw_sample && pcm->bits_per_raw_sample != 16) ||
++        pcm->ch_layout.nb_channels != 2 || pcm->extradata_size || pcm->initial_padding || pcm->trailing_padding ||
++        audio_stream->skip_samples || audio_stream->start_skip_samples ||
++        audio_stream->first_discard_sample || audio_stream->last_discard_sample ||
++        (pcm->block_align && pcm->block_align != 4) || av_cmp_q(audio->time_base, one_sample) ||
++        pcm->codec_tag != MKTAG('t','w','o','s') ||
++        (pcm->ch_layout.order != AV_CHANNEL_ORDER_UNSPEC &&
++         (pcm->ch_layout.order != AV_CHANNEL_ORDER_NATIVE || pcm->ch_layout.u.mask != AV_CH_LAYOUT_STEREO)))
++        return 8;
++    int video_count = 0, metadata_count = 0;
++    for (unsigned i = 0; i < s->nb_streams; ++i) {
++        AVStream *st = s->streams[i];
++        FFStream *sti = ffstream(st);
++        MOVStreamContext *sc = st->priv_data;
++        const AVCodecParameters *p = st->codecpar;
++        const int verified_rtmd = i != selected && p->codec_type == AVMEDIA_TYPE_DATA &&
++                                  p->codec_id == AV_CODEC_ID_NONE && p->codec_tag == MKTAG('r','t','m','d');
++        if (i != selected) {
++            if (p->codec_type == AVMEDIA_TYPE_VIDEO && p->codec_id == AV_CODEC_ID_HEVC &&
++                p->format == AV_PIX_FMT_YUV422P10LE && p->profile == AV_PROFILE_HEVC_REXT)
++                video_count++;
++            else if (verified_rtmd)
++                metadata_count++;
++            else
++                return 8;
++        }
++        if (!sc || sc->pb != s->pb || (unsigned)sc->ffindex != i ||
++            (st->discard != AVDISCARD_DEFAULT && !(verified_rtmd && st->discard == AVDISCARD_ALL)) ||
++            (st->disposition & AV_DISPOSITION_ATTACHED_PIC) || sc->iamf || sc->stsd_count != 1 ||
++            sc->cenc.default_encrypted_sample || sc->cenc.encryption_index ||
++            sti->request_probe > 0 || sti->need_parsing || sti->skip_to_keyframe)
++            return 16;
++        if (!sti->index_entries || sti->nb_index_entries <= 0 || st->nb_frames <= 0 ||
++            (i != selected && sti->nb_index_entries != st->nb_frames) ||
++            sc->current_sample < 0 || sc->current_sample > sti->nb_index_entries)
++            return 32;
++    }
++    if (video_count != 1 || metadata_count != 1)
++        return 8;
++    if (!length)
++        return mov->ap_verified_s16be == selected + 1 ? 0 : 32;
++
++    /* This source is finite. A complete PCM table is cheaper than reading any
++     * samples, and its totals are recorded in samples, not aggregate packets. */
++    if (audio_stream->nb_index_entries > 65536 || audio->start_time != 0 ||
++        audio->duration != audio->nb_frames)
++        return 32;
++    int64_t next_dts = 0, previous_end = 0;
++    for (int i = 0; i < audio_stream->nb_index_entries; ++i) {
++        if (!(i & 255) && ap_mov_sony_interrupted(s))
++            return 32;
++        const AVIndexEntry *entry = &audio_stream->index_entries[i];
++        if (entry->pos <= 0 || entry->pos < previous_end || entry->pos >= length ||
++            entry->size <= 0 || entry->size > 4096 || (entry->size & 3) ||
++            entry->size > length - entry->pos || entry->timestamp != next_dts ||
++            entry->flags != AVINDEX_KEYFRAME || next_dts > INT64_MAX - entry->size / 4)
++            return 32;
++        previous_end = entry->pos + entry->size;
++        next_dts += entry->size / 4;
++    }
++    if (next_dts != audio->nb_frames)
++        return 32;
++    return 0;
++}
++
++static int ap_mov_sony_pcm_packet(const AVPacket *packet, const MOVStreamContext *audio,
++                                  int previous, const AVIndexEntry *entry)
++{
++    return audio->current_sample == previous + 1 && packet->pos == entry->pos &&
++           packet->size == entry->size && packet->pts == entry->timestamp &&
++           packet->dts == entry->timestamp && packet->duration == entry->size / 4 &&
++           packet->flags == AV_PKT_FLAG_KEY && packet->side_data_elems == 0;
++}
++
++static unsigned ap_mov_audio_guards(AVFormatContext *s, unsigned audio_index, int64_t sony_length)
+ {
+     unsigned bad = 0;
+     if (!s || s->iformat != &ff_mov_demuxer.p)
+@@ -12022,10 +12125,16 @@
+         s->ctx_flags & AVFMTCTX_NOHEADER || s->pb->pos <= 0 || s->use_wallclock_as_timestamps ||
+         (s->flags & (AVFMT_FLAG_GENPTS | AVFMT_FLAG_DISCARD_CORRUPT)))
+         bad |= 2;
++    const int sony = s->nb_streams == 3 && audio_index < s->nb_streams &&
++                     s->streams[audio_index]->codecpar->codec_id == AV_CODEC_ID_PCM_S16BE;
+     if (!mov->isom || !mov->found_moov || !mov->found_mdat || mov->trex_count ||
+         mov->fragment.found_tfhd || mov->frag_index.nb_items || mov->next_root_atom ||
+-        mov->aax_mode || mov->dv_demux || mov->nb_heif_item || mov->ap_selected_audio)
++        mov->aax_mode || mov->dv_demux || mov->ap_selected_audio ||
++        (mov->nb_heif_item && !(sony && (sony_length ? ap_mov_sony_opaque_item(mov, sony_length) :
++         mov->ap_verified_s16be == audio_index + 1))))
+         bad |= 4;
++    if (sony)
++        return bad ? bad : ap_mov_sony_pcm_guards(s, audio_index, sony_length);
+     if (s->nb_streams != 2 || audio_index >= s->nb_streams)
+         return bad | 8;
+     const int video_8bit = ap_mov_progressive_h264_8bit(s->streams[audio_index ^ 1u]->codecpar);
+@@ -12070,7 +12179,7 @@
+         s->iformat != &ff_mov_demuxer.p || !s->pb)
+         return AVERROR(EINVAL);
+     FormatContextInternal *fci = ff_fc_internal(s);
+-    APMovAudioState value = { .guards = ap_mov_audio_guards(s,audio_index), .avio_tell = avio_tell(s->pb) };
++    APMovAudioState value = { .guards = ap_mov_audio_guards(s,audio_index,0), .avio_tell = avio_tell(s->pb) };
+     for (PacketListEntry *n = fci->fc.packet_buffer.head; n; n = n->next)
+         ++value.packet_buffer;
+     for (PacketListEntry *n = fci->raw_packet_buffer.head; n; n = n->next)
+@@ -12097,6 +12206,30 @@
+ }
+ #endif
+ 
++
++/* 仅保存已验证的同一上下文。空缺的合同不改游标；真实回调错误或取消原样返回。 */
++int avformat_ap_mov_prepare_selected_s16be(AVFormatContext *s, unsigned audio_index)
++{
++    if (!s || s->iformat != &ff_mov_demuxer.p || !s->pb || s->nb_streams != 3 ||
++        audio_index >= s->nb_streams || s->streams[audio_index]->codecpar->codec_id != AV_CODEC_ID_PCM_S16BE)
++        return 1;
++    if (ap_mov_sony_interrupted(s))
++        return AVERROR_EXIT;
++    int64_t length = avio_size(s->pb);
++    if (length < 0)
++        return (int)length;
++    if (s->pb->error < 0 && s->pb->error != AVERROR_EOF)
++        return s->pb->error;
++    unsigned unsupported = !length || ap_mov_audio_guards(s, audio_index, length);
++    if (ap_mov_sony_interrupted(s))
++        return AVERROR_EXIT;
++    if (unsupported)
++        return 1;
++    MOVContext *mov = s->priv_data;
++    mov->ap_verified_s16be = audio_index + 1;
++    return 0;
++}
++
+ int avformat_ap_mov_read_selected_audio(AVFormatContext *s,AVPacket *packet,unsigned audio_index)
+ {
+     if (!packet)
+@@ -12106,13 +12239,14 @@
+     FormatContextInternal *fci = ff_fc_internal(s);
+     if (fci->fc.packet_buffer.head || fci->raw_packet_buffer.head || fci->parse_queue.head)
+         return 2;
+-    if (ap_mov_audio_guards(s,audio_index))
++    if (ap_mov_audio_guards(s,audio_index,0))
+         return 3;
+     AVStream *st = s->streams[audio_index];
+     MOVStreamContext *audio = st->priv_data;
+     if (audio->current_sample == ffstream(st)->nb_index_entries)
+         return 1; /* selected index exhausted; not AVERROR_EOF */
+-    const AVIndexEntry *entry = &ffstream(st)->index_entries[audio->current_sample];
++    const int current_sample = audio->current_sample;
++    const AVIndexEntry *entry = &ffstream(st)->index_entries[current_sample];
+     if (entry->pos <= 0 || entry->size <= 0 || entry->pos > INT64_MAX - entry->size ||
+         entry->timestamp == AV_NOPTS_VALUE)
+         return AVERROR_INVALIDDATA;
+@@ -12129,6 +12263,11 @@
+     int ret = av_read_frame(s,packet);
+     mov->ap_selected_audio = 0;
+     pb->direct = direct;
++    if (ret >= 0 && st->codecpar->codec_id == AV_CODEC_ID_PCM_S16BE &&
++        !ap_mov_sony_pcm_packet(packet, audio, current_sample, entry)) {
++        av_packet_unref(packet);
++        return AVERROR_INVALIDDATA;
++    }
+     if (ret >= 0 && packet->stream_index != (int)audio_index) {
+         av_packet_unref(packet);
+         return AVERROR_INVALIDDATA;
+@@ -12462,7 +12601,12 @@
+     const FFStream *sti = cffstream(st);
+     if (!mov->found_moov || !mov->found_mdat || mov->trex_count || mov->fragment.found_tfhd ||
+         mov->frag_index.nb_items || mov->next_root_atom || mov->aax_mode || mov->dv_demux ||
+-        mov->nb_heif_item || mov->ignore_editlist || !mov->advanced_editlist || mov->ap_selected_audio)
++        mov->ignore_editlist || !mov->advanced_editlist || mov->ap_selected_audio)
++        return AVERROR(ENOSYS);
++    /* A prepared static camera clip can carry one bounded opaque idat item. It is
++     * unrelated to the inspected track's edited PTS. Keep uniqueness queries strict. */
++    if (mov->nb_heif_item && (target || !mov->ap_verified_s16be ||
++        mov->ap_verified_s16be > s->nb_streams || !ap_mov_sony_opaque_item(mov, file_size)))
+         return AVERROR(ENOSYS);
+ 
+     const int avc = codec->codec_id == AV_CODEC_ID_H264 &&
+--- a/libavformat/isom.h
++++ b/libavformat/isom.h
+@@ -394,6 +394,7 @@
+     AVDictionary* decryption_keys;
+     unsigned heif_icc_profile_items;
+     unsigned ap_selected_audio; /* one call, stream index plus one */
++    unsigned ap_verified_s16be;
+ } MOVContext;
+ 
+ int ff_mp4_read_descr_len(AVIOContext *pb);

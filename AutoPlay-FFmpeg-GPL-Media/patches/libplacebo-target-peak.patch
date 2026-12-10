@@ -1,0 +1,33 @@
+--- a/libavfilter/vf_libplacebo.c
++++ b/libavfilter/vf_libplacebo.c
+@@ -194,6 +194,7 @@
+     int color_range;
+     int color_primaries;
+     int color_trc;
++    float target_peak; /* AutoCard: explicit SDR display peak, zero keeps upstream inference */
+     int chroma_location;
+     int rotation;
+     int alpha_mode;
+@@ -1017,6 +1018,14 @@
+     if (!ok) {
+         err = AVERROR_EXTERNAL;
+         goto fail;
++    }
++
++    /* Only override the output display. Source mastering/RPU/HDR10+ stays intact.
++     * A display peak is not content metadata and must not be copied back to out. */
++    if (s->target_peak > 0.0f) {
++        target.color.hdr = pl_hdr_metadata_empty;
++        target.color.hdr.max_luma = s->target_peak;
++        target.color.hdr.min_luma = 0.0f;
+     }
+ 
+     struct pl_frame orig_target = target;
+@@ -1608,6 +1617,7 @@
+     {"ebu3213",                         NULL,  0, AV_OPT_TYPE_CONST, {.i64=AVCOL_PRI_EBU3213},      INT_MIN, INT_MAX, STATIC, .unit = "color_primaries"},
+     {"vgamut",                          NULL,  0, AV_OPT_TYPE_CONST, {.i64=AVCOL_PRI_V_GAMUT},      INT_MIN, INT_MAX, STATIC, .unit = "color_primaries"},
+ 
++    {"target_peak", "AutoCard SDR display peak in cd/m2 (0: infer)", OFFSET(target_peak), AV_OPT_TYPE_FLOAT, {.dbl=0}, 0, 10000, DYNAMIC },
+     {"color_trc", "select color transfer", OFFSET(color_trc), AV_OPT_TYPE_INT, {.i64=-1}, -1, AVCOL_TRC_EXT_NB-1, DYNAMIC, .unit = "color_trc"},
+     {"auto", "keep the same color transfer",  0, AV_OPT_TYPE_CONST, {.i64=-1},                     INT_MIN, INT_MAX, STATIC, .unit = "color_trc"},
+     {"bt709",                          NULL,  0, AV_OPT_TYPE_CONST, {.i64=AVCOL_TRC_BT709},        INT_MIN, INT_MAX, STATIC, .unit = "color_trc"},

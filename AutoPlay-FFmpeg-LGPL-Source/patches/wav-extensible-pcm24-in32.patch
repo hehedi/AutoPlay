@@ -1,0 +1,50 @@
+diff --git a/libavformat/riffdec.c b/libavformat/riffdec.c
+--- a/libavformat/riffdec.c
++++ b/libavformat/riffdec.c
+@@ -59,20 +59,26 @@
+  * an openended structure.
+  */
+ 
+-static void parse_waveformatex(void *logctx, AVIOContext *pb, AVCodecParameters *par)
+-{
++static void parse_waveformatex(void *logctx, AVIOContext *pb, AVCodecParameters *par,
++                               int channels)
++{
++    static const ff_asf_guid pcm_subformat = { 1, 0, 0, 0, FF_MEDIASUBTYPE_BASE_GUID };
+     ff_asf_guid subformat;
+-    int bps;
+-    uint64_t mask;
+-
+-    bps = avio_rl16(pb);
+-    if (bps)
+-        par->bits_per_coded_sample = bps;
+-
+-    mask = avio_rl32(pb); /* dwChannelMask */
++    const int valid_bits = avio_rl16(pb);
++    const uint64_t mask = avio_rl32(pb); /* dwChannelMask */
++
+     av_channel_layout_from_mask(&par->ch_layout, mask);
+-
+     ff_get_guid(pb, &subformat);
++
++    /* A standard PCM GUID with 24 left-aligned bits in a 32-bit container
++     * must decode as S32LE. Selecting S24LE from the valid bits would also
++     * make the WAV demuxer mistake these samples for legacy Cool Edit float. */
++    if (par->bits_per_coded_sample == 32 && valid_bits == 24 && channels > 0 &&
++        par->block_align == channels * 4 && !ff_guidcmp(subformat, pcm_subformat))
++        par->bits_per_raw_sample = valid_bits;
++    else if (valid_bits)
++        par->bits_per_coded_sample = valid_bits;
++
+     if (!memcmp(subformat + 4,
+                 (const uint8_t[]){ FF_AMBISONIC_BASE_GUID }, 12) ||
+         !memcmp(subformat + 4,
+@@ -192,7 +198,7 @@
+         size  -= 18;
+         cbSize = FFMIN(size, cbSize);
+         if (cbSize >= 22 && id == 0xfffe) { /* WAVEFORMATEXTENSIBLE */
+-            parse_waveformatex(s, pb, par);
++            parse_waveformatex(s, pb, par, channels);
+             cbSize -= 22;
+             size   -= 22;
+         } else if (cbSize >= 12 && id == 0x1610) { /* HEAACWAVEFORMAT */

@@ -1,0 +1,49 @@
+--- a/libavformat/spdifenc.c
++++ b/libavformat/spdifenc.c
+@@ -86,6 +86,7 @@
+     /* AVOptions: */
+     int dtshd_rate;
+     int dtshd_fallback;
++    int dtshd_strict;
+     int mat_tail_flush;
+ #define SPDIF_FLAG_BIGENDIAN    0x01
+     int spdif_flags;
+@@ -101,6 +102,7 @@
+ { "dtshd_rate", "mux complete DTS frames in HD mode at the specified IEC958 rate (in Hz, default 0=disabled)", offsetof(IEC61937Context, dtshd_rate), AV_OPT_TYPE_INT, {.i64 = 0}, 0, 768000, AV_OPT_FLAG_ENCODING_PARAM },
+ { "dtshd_fallback_time", "min secs to strip HD for after an overflow (-1: till the end, default 60)", offsetof(IEC61937Context, dtshd_fallback), AV_OPT_TYPE_INT, {.i64 = 60}, -1, INT_MAX, AV_OPT_FLAG_ENCODING_PARAM },
+ { "mat_tail_flush", "flush the final complete TrueHD access units in a padded MAT container", offsetof(IEC61937Context, mat_tail_flush), AV_OPT_TYPE_BOOL, {.i64 = 1}, 0, 1, AV_OPT_FLAG_ENCODING_PARAM },
++{ "dtshd_strict", "reject DTS-HD capacity overflow instead of stripping extensions; requires dtshd_rate", offsetof(IEC61937Context, dtshd_strict), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, AV_OPT_FLAG_ENCODING_PARAM },
+ { NULL },
+ };
+ 
+@@ -217,6 +219,10 @@
+      * Audio stream into 192kHz IEC 60958 (which may or may not fit). */
+     if (sizeof(dtshd_start_code) + 2 + pkt_size
+             > ctx->pkt_offset - BURST_HEADER_SIZE && core_size) {
++        if (ctx->dtshd_strict) {
++            av_log(s, AV_LOG_ERROR, "DTS-HD burst capacity exceeded; strict mode forbids core fallback\n");
++            return AVERROR(EINVAL);
++        }
+         if (!ctx->dtshd_skip)
+             av_log(s, AV_LOG_WARNING, "DTS-HD bitrate too high, "
+                                       "temporarily sending core only\n");
+@@ -227,6 +233,8 @@
+              * (dtshd_fallback == 0) */
+             ctx->dtshd_skip = 1;
+     }
++    if (ctx->dtshd_strict && ctx->dtshd_skip)
++        return AVERROR_INVALIDDATA;
+     if (ctx->dtshd_skip && core_size && core_size <= pkt->size) {
+         pkt_size = core_size;
+         if (ctx->dtshd_fallback >= 0)
+@@ -590,6 +598,10 @@
+         ctx->header_info = spdif_header_mpeg;
+         break;
+     case AV_CODEC_ID_DTS:
++        if (ctx->dtshd_strict && !ctx->dtshd_rate) {
++            av_log(s, AV_LOG_ERROR, "DTS-HD strict mode requires an explicit HD carrier rate\n");
++            return AVERROR(EINVAL);
++        }
+         ctx->header_info = spdif_header_dts;
+         break;
+     case AV_CODEC_ID_AAC:

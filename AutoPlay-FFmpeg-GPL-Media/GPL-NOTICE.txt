@@ -1,0 +1,60 @@
+================================================================================
+Independent GPL-3.0-or-later Media Command-Line Tools Notice
+ffmpeg-gpl.exe / ffprobe-gpl.exe / av*-gpl-*.dll / sw*-gpl-*.dll /
+autocard-optical-gpl.exe
+================================================================================
+
+1. License & Separation Notice
+------------------------------
+This distribution accompanies AutoCard / AutoPlay with an independent,
+process-isolated set of command-line media programs licensed under the
+GNU General Public License version 3 or any later version (GPL-3.0-or-later):
+
+  - ffmpeg-gpl.exe, ffprobe-gpl.exe
+  - avcodec-gpl-63.dll, avdevice-gpl-63.dll, avfilter-gpl-12.dll,
+    avformat-gpl-63.dll, avutil-gpl-61.dll, swresample-7-gpl / swresample-gpl-7.dll,
+    swscale-gpl-10.dll (all compiled with --build-suffix=-gpl --progs-suffix=-gpl)
+  - autocard-optical-gpl.exe (standalone DVD/Audio CD catalog CLI)
+
+These GPL-3.0-or-later executables are separate, self-contained programs
+invoked solely via standard operating system process execution and pipes/CLI
+arguments. Closed-source AutoCard / AutoPlay / AutoLibrary executables and
+shared LGPL FFmpeg libraries do NOT link against or load any GPL DLLs listed
+above. No DRM or binary hash lock is applied to these GPL executables.
+
+2. Bundled GPL-3.0 / GPL-2.0+ Dependencies (Used Exclusively by the GPL Group)
+------------------------------------------------------------------------------
+  - x264 (libx264-165.dll)            - GPL-2.0-or-later
+  - x265 (libx265-217.dll)            - GPL-2.0-or-later
+  - davs2 (libdavs2-16.dll)           - GPL-2.0-or-later
+  - libdvdread (libdvdread-8.dll)     - GPL-2.0-or-later
+  - libdvdnav (libdvdnav-4.dll)       - GPL-2.0-or-later
+  - libcdio (libcdio-21.dll)          - GPL-3.0-or-later
+  - libcdio-paranoia (libcdio_cdda-2.dll, libcdio_paranoia-2.dll) - GPL-3.0-or-later
+
+3. Your Freedom to Replace These GPL Programs
+---------------------------------------------
+Under GPL-3.0-or-later, you are free to inspect, modify, rebuild, and replace
+any of the GPL command-line tools above:
+
+  - Standalone / Installer editions: replace ffmpeg-gpl.exe, ffprobe-gpl.exe,
+    autocard-optical-gpl.exe, or their companion DLLs directly in the `tools/`
+    directory, or point to your own directory in Settings -> Custom GPL FFmpeg
+    Directory (or via the `AUTOCARD_GPL_FFMPEG_DIR` environment variable).
+  - Microsoft Store (MSIX) / Steam editions: configure your own directory in
+    Settings -> Custom GPL FFmpeg Directory (or `AUTOCARD_GPL_FFMPEG_DIR`).
+    AutoCard / AutoPlay searches your configured directory first
+    (`ffmpeg-gpl.exe -> ffmpeg.exe`, `ffprobe-gpl.exe -> ffprobe.exe`, and
+    optional `autocard-optical-gpl.exe`) with zero hash blocking.
+
+4. Corresponding Source Code
+----------------------------
+Complete corresponding source code, all patches, build scripts, and exact
+upstream dependency source archives for this GPL CLI group (including
+`autocard-optical-gpl` and FFmpeg 9.0.2 GPL configuration) are published in
+the companion `AutoCard-GPL-Media` repository tagged to match the application
+release version, and are provided WITHOUT ANY WARRANTY.
+
+Full text of the GNU General Public License v3.0:
+  https://www.gnu.org/licenses/gpl-3.0.html
+================================================================================

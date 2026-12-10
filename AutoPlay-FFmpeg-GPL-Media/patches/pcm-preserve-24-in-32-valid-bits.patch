@@ -1,0 +1,16 @@
+diff --git a/libavcodec/pcm.c b/libavcodec/pcm.c
+--- a/libavcodec/pcm.c
++++ b/libavcodec/pcm.c
+@@ -295,7 +295,11 @@
+         if (codec_id_to_samplefmt[i].codec_id == avctx->codec_id) {
+             s->sample_size    = codec_id_to_samplefmt[i].sample_size;
+             avctx->sample_fmt = codec_id_to_samplefmt[i].sample_fmt;
+-            if (avctx->sample_fmt == AV_SAMPLE_FMT_S32)
++            /* A demuxer can declare 24 valid bits in standard S32LE storage.
++             * Keep that precision without changing the actual sample layout. */
++            if (avctx->sample_fmt == AV_SAMPLE_FMT_S32 &&
++                !(avctx->codec_id == AV_CODEC_ID_PCM_S32LE &&
++                  avctx->bits_per_coded_sample == 32 && avctx->bits_per_raw_sample == 24))
+                 avctx->bits_per_raw_sample = codec_id_to_samplefmt[i].bits_per_sample;
+             break;
+         }

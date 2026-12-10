@@ -1,0 +1,15 @@
+--- a/fftools/ffprobe.c
++++ b/fftools/ffprobe.c
+@@ -2384,6 +2384,12 @@
+     if (fmt_ctx->iformat->flags & AVFMT_SHOW_IDS) print_fmt    ("id", "0x%"PRIx64, stg->id);
+     else                                          print_str_opt("id", "N/A");
+     print_int("nb_streams", stg->nb_streams);
++    /* AutoCard: expose explicit stream-group roles, never infer EL by size. */
++    if (stg->type == AV_STREAM_GROUP_PARAMS_DOLBY_VISION && stg->params.layered_video) {
++        print_int("enhancement_layer_index", stg->params.layered_video->el_index);
++        print_int("presentation_width", stg->params.layered_video->width);
++        print_int("presentation_height", stg->params.layered_video->height);
++    }
+     if (stg->type != AV_STREAM_GROUP_PARAMS_NONE)
+         print_str("type", av_x_if_null(avformat_stream_group_name(stg->type), "unknown"));
+     else

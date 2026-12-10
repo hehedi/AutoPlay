@@ -1,0 +1,162 @@
+diff --git a/libavfilter/vf_tonemap.c b/libavfilter/vf_tonemap.c
+--- a/libavfilter/vf_tonemap.c
++++ b/libavfilter/vf_tonemap.c
+@@ -60,6 +60,8 @@
+     double peak;
+ 
+     const AVLumaCoefficients *coeffs;
++    uint64_t pq_inplace, pq_copied, pq_denied_side, pq_rejected;
++    int pq_inplace_required;
+ } TonemapContext;
+ 
+ static av_cold int init(AVFilterContext *ctx)
+@@ -213,17 +215,47 @@
+         return AVERROR_BUG;
+     }
+ 
+-    out = ff_get_video_buffer(outlink, outlink->w, outlink->h);
+-    if (!out) {
++    int inplace = s->pq_inplace_required && in->format == AV_PIX_FMT_GBRPF32LE &&
++                  link->format == outlink->format &&
++                  in->width == outlink->w && in->height == outlink->h &&
++                  in->color_trc == AVCOL_TRC_LINEAR && av_frame_is_writable(in);
++    /* Pixel ownership does not imply metadata ownership. The existing metadata
++       updater writes only these two self-contained side buffers. */
++    if (inplace) {
++        for (int i = 0; i < in->nb_side_data; i++) {
++            AVFrameSideData *side = in->side_data[i];
++            if ((side->type == AV_FRAME_DATA_CONTENT_LIGHT_LEVEL ||
++                 side->type == AV_FRAME_DATA_MASTERING_DISPLAY_METADATA) &&
++                (!side->buf || !av_buffer_is_writable(side->buf))) {
++                inplace = 0;
++                s->pq_denied_side++;
++                break;
++            }
++        }
++    }
++    if (s->pq_inplace_required && !inplace) {
++        s->pq_rejected++;
+         av_frame_free(&in);
+-        return AVERROR(ENOMEM);
+-    }
+-
+-    ret = av_frame_copy_props(out, in);
+-    if (ret < 0) {
+-        av_frame_free(&in);
+-        av_frame_free(&out);
+-        return ret;
++        return AVERROR(ENOSYS);
++    }
++    if (inplace) {
++        out = in;
++        s->pq_inplace++;
++    } else {
++        out = ff_get_video_buffer(outlink, outlink->w, outlink->h);
++        if (!out) {
++            av_frame_free(&in);
++            return AVERROR(ENOMEM);
++        }
++    
++        ret = av_frame_copy_props(out, in);
++        if (ret < 0) {
++            av_frame_free(&in);
++            av_frame_free(&out);
++            return ret;
++        }
++    
++        s->pq_copied++;
+     }
+ 
+     /* input and output transfer will be linear */
+@@ -273,6 +305,8 @@
+         }
+     }
+ 
++    if (out == in)
++        in = NULL;
+     av_frame_free(&in);
+ 
+     ff_update_hdr_metadata(out, peak);
+@@ -283,6 +317,7 @@
+ #define OFFSET(x) offsetof(TonemapContext, x)
+ #define FLAGS AV_OPT_FLAG_VIDEO_PARAM | AV_OPT_FLAG_FILTERING_PARAM
+ static const AVOption tonemap_options[] = {
++    { "inplace_required", "require exclusive reusable linear float input", OFFSET(pq_inplace_required), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },
+     { "tonemap",      "tonemap algorithm selection", OFFSET(tonemap), AV_OPT_TYPE_INT, {.i64 = TONEMAP_NONE}, TONEMAP_NONE, TONEMAP_MAX - 1, FLAGS, .unit = "tonemap" },
+     {     "none",     0, 0, AV_OPT_TYPE_CONST, {.i64 = TONEMAP_NONE},              0, 0, FLAGS, .unit = "tonemap" },
+     {     "linear",   0, 0, AV_OPT_TYPE_CONST, {.i64 = TONEMAP_LINEAR},            0, 0, FLAGS, .unit = "tonemap" },
+@@ -299,6 +334,17 @@
+ 
+ AVFILTER_DEFINE_CLASS(tonemap);
+ 
++static av_cold void pq_allocation_report(AVFilterContext *ctx)
++{
++    TonemapContext *s = ctx->priv;
++    const char *trace = getenv("AUTOPLAY_PQ_INPLACE_TRACE");
++    if (trace && trace[0] == '1')
++        fprintf(stderr, "PQ_TONEMAP in_place=%llu copied=%llu denied_side=%llu required=%d rejected=%llu\n",
++                (unsigned long long)s->pq_inplace,
++                (unsigned long long)s->pq_copied,
++                (unsigned long long)s->pq_denied_side, s->pq_inplace_required, (unsigned long long)s->pq_rejected);
++}
++
+ static const AVFilterPad tonemap_inputs[] = {
+     {
+         .name         = "default",
+@@ -313,6 +359,7 @@
+     .p.priv_class    = &tonemap_class,
+     .p.flags         = AVFILTER_FLAG_SLICE_THREADS,
+     .init            = init,
++    .uninit          = pq_allocation_report,
+     .priv_size       = sizeof(TonemapContext),
+     FILTER_INPUTS(tonemap_inputs),
+     FILTER_OUTPUTS(ff_video_default_filterpad),
+diff --git a/libavfilter/Makefile b/libavfilter/Makefile
+--- a/libavfilter/Makefile
++++ b/libavfilter/Makefile
+@@ -21,6 +21,7 @@
+        framequeue.o                                                     \
+        graphdump.o                                                      \
+        graphparser.o                                                    \
++       pq_memory.o                                                      \
+        version.o                                                        \
+        video.o                                                          \
+ 
+diff --git a/libavfilter/pq_memory.c b/libavfilter/pq_memory.c
+new file mode 100644
+--- /dev/null
++++ b/libavfilter/pq_memory.c
+@@ -0,0 +1,33 @@
++/* Same-build avfilter-owned lifecycle protocol. Not a bridge-side private
++   layout cast. The owner must return the sink frame and join all execute jobs
++   before calling. The built-in fps history and algorithms are left intact. */
++#include "libavfilter/avfilter_internal.h"
++#include "libavfilter/framepool.h"
++#include "libavutil/pixfmt.h"
++#include "libavutil/error.h"
++#include <string.h>
++#include <stdint.h>
++uint32_t avfilter_graph_memory_abi_version(void);
++int avfilter_graph_release_float_pools(AVFilterGraph *graph);
++uint32_t avfilter_graph_memory_abi_version(void){return UINT32_C(0x00010000);}
++static int colour_format(int format){return format==AV_PIX_FMT_GBRPF32LE||format==AV_PIX_FMT_GBRP16LE;}
++int avfilter_graph_release_float_pools(AVFilterGraph *graph){
++    if(!graph)return AVERROR(EINVAL);
++    /* Only the fixed stateless colour graph is supported. A future filter
++       retaining float history cannot silently enter this memory contract. */
++    for(unsigned i=0;i<graph->nb_filters;i++){
++        AVFilterContext *filter=graph->filters[i];const char *name=filter->filter->name;
++        if(strcmp(name,"buffer")&&strcmp(name,"buffersink")&&strcmp(name,"scale")&&strcmp(name,"format")
++            &&strcmp(name,"fps")&&strcmp(name,"zscale")&&strcmp(name,"tonemap"))return AVERROR(ENOSYS);
++        if(!strcmp(name,"fps")&&filter->nb_inputs&&colour_format(filter->inputs[0]->format))return AVERROR(ENOSYS);
++        for(unsigned j=0;j<filter->nb_outputs;j++){
++            AVFilterLink *link=filter->outputs[j];
++            if(colour_format(link->format)&&ff_link_internal(link)->fifo.queued)return AVERROR(EBUSY);
++        }
++    }
++    for(unsigned i=0;i<graph->nb_filters;i++)for(unsigned j=0;j<graph->filters[i]->nb_outputs;j++){
++        AVFilterLink *link=graph->filters[i]->outputs[j];
++        if(colour_format(link->format))ff_frame_pool_uninit(&ff_link_internal(link)->frame_pool);
++    }
++    return 0;
++}

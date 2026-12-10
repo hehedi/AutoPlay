@@ -1,0 +1,1167 @@
+{
+  "FfmpegSha256": "AC68BC3A813E056E1EF1A133B747C4EFD08E5C42C8E40F949E1AC2FAD7F48723",
+  "version": "9.0.2",
+  "FfprobeSha256": "446E0D3447BC072780BC4E54BB47F44AE10EEA275E9D8C6D6969D6E2D2E23634",
+  "SourceSha256": "8C3850283EB25FA026482078A04051E0BE17347B09EF81A0849BEC15A96E002E",
+  "libplacebo": true,
+  "libass": true,
+  "DllCount": 53,
+  "SharedBuild": {
+    "Version": "9.0.2",
+    "Static": false,
+    "SingleToolSet": true,
+    "NativeWorkersShareAvLibraries": true,
+    "Encoders": [
+      "libvvenc",
+      "libjxl"
+    ],
+    "Decoders": [
+      "vvc",
+      "libjxl",
+      "prores_raw"
+    ],
+    "Dependencies": {
+      "ffmpegVersion": "9.0.2",
+      "buildPolicy": "one-shared-toolset",
+      "libraries": [
+        {
+          "name": "libjxl",
+          "version": "0.12.0-1",
+          "source": "https://mirror.msys2.org/mingw/mingw64/mingw-w64-x86_64-libjxl-0.12.0-1-any.pkg.tar.zst",
+          "sha256": "e728b8b57a08b98e26d2210c715bc37e8c98f19b4a3ec2424dad230bfcb0a242",
+          "linkage": "shared"
+        },
+        {
+          "name": "highway",
+          "version": "1.4.0-3",
+          "source": "https://mirror.msys2.org/mingw/mingw64/mingw-w64-x86_64-highway-1.4.0-3-any.pkg.tar.zst",
+          "sha256": "f75b4c243dacfed39dc9ce4c841f97cc09508fc09a94bd2fb8742552885a0c58",
+          "linkage": "shared"
+        },
+        {
+          "name": "vvenc",
+          "version": "1.13.1",
+          "source": "https://codeload.github.com/fraunhoferhhi/vvenc/tar.gz/refs/tags/v1.13.1",
+          "sha256": "9d0d88319b9c200ebf428471a3f042ea7dcd868e8be096c66e19120a671a0bc8",
+          "linkage": "shared",
+          "cmakeOptions": [
+            "BUILD_SHARED_LIBS=ON",
+            "CMAKE_BUILD_TYPE=Release",
+            "VVENC_ENABLE_LINK_TIME_OPT=OFF"
+          ]
+        },
+        {
+          "name": "libplacebo",
+          "version": "7.377.0",
+          "commit": "285d1cc8af2ab79b72ac662eb09736de8c12392b",
+          "source": "https://codeload.github.com/haasn/libplacebo/tar.gz/285d1cc8af2ab79b72ac662eb09736de8c12392b",
+          "sha256": "6F2616CFFCBB0FBD4109A80FB7BC9CE59E13BA24749AD4A3085BD80F90CB542D",
+          "linkage": "shared",
+          "reason": "Profile 7 FEL reconstruction requires NLQ and pl_frame.enhancement_layer APIs absent from 7.360.0. FFmpeg remains 9.0.2; the rest of the toolchain is unchanged.",
+          "mesonOptions": [
+            "demos=false",
+            "tests=true",
+            "vulkan=enabled",
+            "d3d11=enabled",
+            "opengl=enabled",
+            "shaderc=enabled",
+            "glslang=disabled",
+            "dovi=enabled",
+            "libdovi=enabled",
+            "lcms=enabled"
+          ],
+          "vulkanRegistry": {
+            "version": "1.4.357",
+            "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/v1.4.357/registry/vk.xml",
+            "sha256": "264D0D7350E37D70C82407FB430D085040FC01A9A961D43DEC8C2D6ED1DFD183"
+          }
+        }
+      ]
+    },
+    "Files": [
+      {
+        "Name": "avcodec-63.dll",
+        "Bytes": 19997184,
+        "Sha256": "F09DA2A19C0C31CB347159213382EFB2631095826B0B2A0273EAEECB04159D1D"
+      },
+      {
+        "Name": "avdevice-63.dll",
+        "Bytes": 137728,
+        "Sha256": "232D665F00873E4D0E4CF0C9677CEDA6622F2C0977B3CBD25B76EC5E17147558"
+      },
+      {
+        "Name": "avfilter-12.dll",
+        "Bytes": 6125056,
+        "Sha256": "E799761A91650CB4AFDB0FEA6B6CD9B5063854860D2BDF225A8BD13CA1151939"
+      },
+      {
+        "Name": "avformat-63.dll",
+        "Bytes": 2897408,
+        "Sha256": "7C90462DF298A13B2B70C7DFC7E73089D5E3AD0A3B71D52F20051430E543278C"
+      },
+      {
+        "Name": "avutil-61.dll",
+        "Bytes": 1251328,
+        "Sha256": "BE790F62F4372698C74916F7017DF621EF896C371EA95580F8CFC66C4623AEC3"
+      },
+      {
+        "Name": "ffmpeg.exe",
+        "Bytes": 468480,
+        "Sha256": "AC68BC3A813E056E1EF1A133B747C4EFD08E5C42C8E40F949E1AC2FAD7F48723"
+      },
+      {
+        "Name": "ffprobe.exe",
+        "Bytes": 218624,
+        "Sha256": "446E0D3447BC072780BC4E54BB47F44AE10EEA275E9D8C6D6969D6E2D2E23634"
+      },
+      {
+        "Name": "libaom.dll",
+        "Bytes": 9688467,
+        "Sha256": "09DEB788728DC8B244FE466848B01B714BCBF8A8E98A0CB89444DAECCEFC6648"
+      },
+      {
+        "Name": "libaribcaption.dll",
+        "Bytes": 274995,
+        "Sha256": "55DA06DC921B878E63873D2190B78807067B8A36C57BEAABEB2C693858BE9C26"
+      },
+      {
+        "Name": "libass-9.dll",
+        "Bytes": 351277,
+        "Sha256": "D7E21A7FA952033FF5BBACD2564B343671BF0AD4AE9338613935F2709861B9D2"
+      },
+      {
+        "Name": "libbluray-4.dll",
+        "Bytes": 436101,
+        "Sha256": "C446277A98EEA03110277DE46BEE03C45B446239EF586EEB96F82D5DB25E80F0"
+      },
+      {
+        "Name": "libbrotlicommon.dll",
+        "Bytes": 143429,
+        "Sha256": "CA7BC06EAD80259971BADF2CD0BFC688DB9154DAD65F139F49A38B4BE9976F97"
+      },
+      {
+        "Name": "libbrotlidec.dll",
+        "Bytes": 62461,
+        "Sha256": "A142DC6CFA77CB907028AA9426F486F3D8DE37855E8DB2AE2894147908121881"
+      },
+      {
+        "Name": "libbrotlienc.dll",
+        "Bytes": 788364,
+        "Sha256": "50C3ACA8ABCF0D5576F0B62DBD608BE285246F8FD1B48EF87D58FA6B8B744E5F"
+      },
+      {
+        "Name": "libbz2-1.dll",
+        "Bytes": 108633,
+        "Sha256": "A4FBB97C26662D2B8A80BF4597ED3EFFB69B12048B0CB1EEF2C3F211E2E66673"
+      },
+      {
+        "Name": "libdav1d-7.dll",
+        "Bytes": 1931258,
+        "Sha256": "29385F5F9B9F8C945EAC3366403F529B3BD4BD59AA6EB492E043FFD2D82268C0"
+      },
+      {
+        "Name": "libdovi.dll",
+        "Bytes": 1370085,
+        "Sha256": "D0EBC0D98AC67DC28B176F77AF125F2066DCB6CF6283F71C102D67F0EEB1DF7C"
+      },
+      {
+        "Name": "libexpat-1.dll",
+        "Bytes": 238525,
+        "Sha256": "A79B7025C3FDCCB6FE38FB560F3B6CFA75C26750052CF6DE307816FB7C22FAA0"
+      },
+      {
+        "Name": "libfontconfig-1.dll",
+        "Bytes": 508462,
+        "Sha256": "BED1827DBB226483026B2B33127866CE173AA2423D89AE7DA6F88D6328792EC9"
+      },
+      {
+        "Name": "libfreetype-6.dll",
+        "Bytes": 790651,
+        "Sha256": "BBB3E6390EE229C867EF31F10E42A49A61A92E434A11D40C6139A2608EBC6194"
+      },
+      {
+        "Name": "libfribidi-0.dll",
+        "Bytes": 154276,
+        "Sha256": "AE9E30C61E1C62886D36E23A91D2943970AE990F85155CBD222B9BA44DE9C51B"
+      },
+      {
+        "Name": "libgcc_s_seh-1.dll",
+        "Bytes": 149364,
+        "Sha256": "D7E343DD266747177C3699BC3201EA36ECEEF158E98530E089263BC55BB2A6D7"
+      },
+      {
+        "Name": "libglib-2.0-0.dll",
+        "Bytes": 1571222,
+        "Sha256": "9778BA7E7A3A3E92E7C1802A45CD9350A905FF3FBFF193566630B6C47A3E7B9C"
+      },
+      {
+        "Name": "libgraphite2.dll",
+        "Bytes": 167155,
+        "Sha256": "063A9AD34A5EC87D038B4646660957395224ECF2CF707917256B7D251A7C5F57"
+      },
+      {
+        "Name": "libharfbuzz-0.dll",
+        "Bytes": 1595984,
+        "Sha256": "69622D1B3D6B7F59697F97692F8C0033E373CFEC99D4C59760D003D754C6F973"
+      },
+      {
+        "Name": "libhwy.dll",
+        "Bytes": 88615,
+        "Sha256": "4CD65F4BB3C123471A23F3EED734ADBB31522B012C2C1776640D9634FBEB623C"
+      },
+      {
+        "Name": "libiconv-2.dll",
+        "Bytes": 1143148,
+        "Sha256": "7A282A854E01BE726C6CCCFE46F548C716AA45B3014818468253AAA4EFBCD067"
+      },
+      {
+        "Name": "libintl-8.dll",
+        "Bytes": 298731,
+        "Sha256": "0537C3DD2378218508EBE3CC416D72A99EE2D24AE1C5525E23458F32544EF861"
+      },
+      {
+        "Name": "libjxl_cms.dll",
+        "Bytes": 147921,
+        "Sha256": "6D822A9AC8288FDA334B460CBE008716C7B6E9B20E160B9B6CA23871506F0A00"
+      },
+      {
+        "Name": "libjxl_threads.dll",
+        "Bytes": 25750,
+        "Sha256": "5A70B49F81063B865225871A3AE0C70566A7C8357058B6C243855C23B143E076"
+      },
+      {
+        "Name": "libjxl.dll",
+        "Bytes": 6218625,
+        "Sha256": "D8D1BA0BA4C12AE74A15D44E06A798EAFE18842DDE71130653DD982DAB5FE2A1"
+      },
+      {
+        "Name": "liblcms2-2.dll",
+        "Bytes": 456345,
+        "Sha256": "DC241CBDF2D295846EC564C1EB3C01639D43C0D72415A8758E65D71DF31CC0BA"
+      },
+      {
+        "Name": "libmp3lame-0.dll",
+        "Bytes": 329506,
+        "Sha256": "F40C566B56A97E32036F3D5263FD7DC2DAFA6FC7DED326045DD637DD55D68C24"
+      },
+      {
+        "Name": "libopus-0.dll",
+        "Bytes": 500112,
+        "Sha256": "90AA25A0A6525D7DA48A7AE8DD3306E45B0C28CE09A73D2A02B56CD95418D5BE"
+      },
+      {
+        "Name": "libpcre2-8-0.dll",
+        "Bytes": 707427,
+        "Sha256": "ED6F43F96B0891A5B470E724F727BB4C12255354E609B40BD81FD5BE6C0B56AC"
+      },
+      {
+        "Name": "libplacebo-377.dll",
+        "Bytes": 1657215,
+        "Sha256": "7EFF0D9287C552DD147997F4C1D555DDD1303F8A871B3E1DF1F784166C4249FB"
+      },
+      {
+        "Name": "libpng16-16.dll",
+        "Bytes": 264269,
+        "Sha256": "3737838EE8D6B893DF7BDABF7439775371A57DCE7E17EE6B35586023C64BD9AB"
+      },
+      {
+        "Name": "libshaderc_shared.dll",
+        "Bytes": 10596561,
+        "Sha256": "E9B484362C54A1DDA64F1F0D20F0B1167AD26D32752130F4B4CE28DFA01A040E"
+      },
+      {
+        "Name": "libsharpyuv-0.dll",
+        "Bytes": 53757,
+        "Sha256": "AB0C9F61DC69B6BCDFF1011E215F8D5FD6E5096ABA9BE3386AB87F217FBBEFFE"
+      },
+      {
+        "Name": "libspirv-cross-c-shared.dll",
+        "Bytes": 3417093,
+        "Sha256": "CC714A00BC07A0E601DF77FA836E75683745B89A3BFAACE192087A71CDF0A436"
+      },
+      {
+        "Name": "libstdc++-6.dll",
+        "Bytes": 2659216,
+        "Sha256": "494BD9045948198EF4D3BC838C7362D4CFD49C890B439C096B1817AA7C7FA6FF"
+      },
+      {
+        "Name": "libuavs3d.dll",
+        "Bytes": 654336,
+        "Sha256": "DA8C390BB616AE75D10A264396695E695CF9B6492E90D6E95B6818860A924F03"
+      },
+      {
+        "Name": "libunibreak-7.dll",
+        "Bytes": 140772,
+        "Sha256": "E146C2F36B2E36F620238F2BF0820EF9E74F5B39FBFB9FFE99183BB4A21809F0"
+      },
+      {
+        "Name": "libvpl-2.dll",
+        "Bytes": 480963,
+        "Sha256": "670C4A28094B9F0D2AEFE1E666C61E9E5EB7315F1FFD0BF12E4731727C6254E6"
+      },
+      {
+        "Name": "libvpx-1.dll",
+        "Bytes": 4412330,
+        "Sha256": "CE199BE3F352D76A1994CA7E4B0549CA6F8A6700BA5F5BBDE24ADEF262256F01"
+      },
+      {
+        "Name": "libvvenc.dll",
+        "Bytes": 5339383,
+        "Sha256": "24884CC951F4C3AF24F9B5E73C11BC00A4D6419EE5F63B84A5AF6BC2F975C91C"
+      },
+      {
+        "Name": "libwebp-7.dll",
+        "Bytes": 749724,
+        "Sha256": "C6C21A10F8CFE13270832E64640B82709E1D87B956B5F15AF435A6C25ACD6BBF"
+      },
+      {
+        "Name": "libwebpmux-3.dll",
+        "Bytes": 82858,
+        "Sha256": "2C8A2E9D7901EC65330F31F9989C2A07EF0506E903B485FCD8B241A6BAB9B88F"
+      },
+      {
+        "Name": "libwinpthread-1.dll",
+        "Bytes": 66333,
+        "Sha256": "72BF8802DE3A99D28F0BC2DB9A11F281A9F9F3FA83DAB2BC67E69FAC3BD3D9C0"
+      },
+      {
+        "Name": "libzimg-2.dll",
+        "Bytes": 636837,
+        "Sha256": "26AD6D01991171038CA5A4078A3854EA2F7765BEB572E567A83CE15D495D75DC"
+      },
+      {
+        "Name": "libzvbi-0.dll",
+        "Bytes": 450046,
+        "Sha256": "FA1B722AA22739A9B147F7C918A981C51FC48EBD1269B192E412B6F346F816CC"
+      },
+      {
+        "Name": "swresample-7.dll",
+        "Bytes": 178176,
+        "Sha256": "097DD057E48B21D58DB7FF707257C3E22555E119FEA12F3E9DCC77C7739AF806"
+      },
+      {
+        "Name": "swscale-10.dll",
+        "Bytes": 2196480,
+        "Sha256": "26FB9252BC0566786204F474750BE7EBEFF7B40732C638D9F9D1F655CC28E753"
+      },
+      {
+        "Name": "vulkan-1.dll",
+        "Bytes": 697427,
+        "Sha256": "45FDD61626879EA828E162D18BC6419F46EB704162120450D4E1C9BEC6366986"
+      },
+      {
+        "Name": "zlib1.dll",
+        "Bytes": 128488,
+        "Sha256": "93E9243A44C29200EEACAF9658EFE2558581770E4B11CA4B500E18E424A6E3B5"
+      }
+    ],
+    "OpticalDependencies": {
+      "schemaVersion": 1,
+      "status": "integrated-windows-x64",
+      "libraries": [
+        {
+          "name": "libbluray",
+          "version": "1.5.0",
+          "source": "https://download.videolan.org/pub/videolan/libbluray/1.5.0/libbluray-1.5.0.tar.xz",
+          "sourceMirror": "https://repo.msys2.org/mingw/sources/mingw-w64-libbluray-1.5.0-1.src.tar.zst",
+          "sha256": "F676408E91A5D321ABF8B8D4DFDAE36205C297DAB5C54C3EC519639025F474A2",
+          "license": "LGPL-2.1-or-later",
+          "linkage": "shared",
+          "options": [
+            "bdj_jar=enabled",
+            "libxml2=disabled",
+            "fontconfig=disabled",
+            "freetype=enabled",
+            "embed_udfread=true"
+          ],
+          "patches": [
+            "patches/bdj-local-playback.patch",
+            "patches/loopback-disc-filesystem.patch",
+            "patches/loopback-bdj-vfs.patch",
+            "patches/menu-effect-diagnostics.patch",
+            "patches/menu-stream-type.patch"
+          ]
+        },
+        {
+          "name": "libudfread",
+          "version": "1.2.0",
+          "source": "Bundled contrib/libudfread in the verified libbluray archive",
+          "linkage": "embedded-in-libbluray"
+        },
+        {
+          "name": "Eclipse Temurin JRE",
+          "version": "8u504-b01",
+          "source": "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u504-b01/OpenJDK8U-jdk_x64_windows_hotspot_8u504b01.zip",
+          "sha256": "EA43D46EDE95B51E44A12C66711706CDDC762E0A766C54BCCEA18954E902B2AA",
+          "runtimeSubdirectory": "jdk8u504-b01/jre",
+          "usage": "BD-J worker only; no system installation and no JDK build tools in the runtime package",
+          "license": "GPL-2.0-with-Classpath-exception"
+        },
+        {
+          "name": "libdvdread",
+          "version": "7.1.1",
+          "source": "https://code.videolan.org/videolan/libdvdread/-/archive/7.1.1/libdvdread-7.1.1.tar.gz",
+          "sha256": "01A690D1B442DFBBF66E5BBE58604DDC42D5ABA4334B7C9680D9D4DBD116C74D",
+          "hashSource": "https://raw.githubusercontent.com/msys2/MINGW-packages/master/mingw-w64-libdvdread/PKGBUILD",
+          "license": "GPL-2.0-or-later",
+          "reason": "Requested local DVD folder and optical-drive reading",
+          "options": [
+            "enable_docs=false",
+            "libdvdcss=disabled",
+            "dlfcn=builtin"
+          ],
+          "status": "Integrated"
+        },
+        {
+          "name": "libdvdnav",
+          "version": "7.0.0",
+          "source": "https://code.videolan.org/videolan/libdvdnav/-/archive/7.0.0/libdvdnav-7.0.0.tar.gz",
+          "sha256": "15D28086937647A95C3D6B083F0A86678CD4DD428914E319C64ADF52CADEC786",
+          "hashSource": "https://raw.githubusercontent.com/msys2/MINGW-packages/master/mingw-w64-libdvdnav/PKGBUILD",
+          "license": "GPL-2.0-or-later",
+          "reason": "Requested DVD navigation within existing shared FFmpeg family",
+          "options": [
+            "enable_docs=false"
+          ],
+          "status": "Integrated"
+        },
+        {
+          "name": "libcdio",
+          "version": "2.4.0",
+          "packageVersion": "2.4.0-1",
+          "source": "https://github.com/libcdio/libcdio/releases/download/2.4.0/libcdio-2.4.0.tar.bz2",
+          "sha256": "8E6A305F81E45A78B41CE696D34497CC208D97075469D7304C11A6D44BF006AC",
+          "binary": "https://mirror.msys2.org/mingw/mingw64/mingw-w64-x86_64-libcdio-2.4.0-1-any.pkg.tar.zst",
+          "binarySha256": "D7556D0599B9712EC108B2EDC49D983F4195128D8BE9711D8E37C44535C61F2A",
+          "license": "GPL-3.0-or-later",
+          "linkage": "shared",
+          "reason": "Requested physical/virtual audio CD reading",
+          "status": "Integrated"
+        },
+        {
+          "name": "libcdio-paranoia",
+          "version": "10.2+2.0.2",
+          "packageVersion": "10.2+2.0.2-2",
+          "source": "https://ftp.gnu.org/gnu/libcdio/libcdio-paranoia-10.2+2.0.2.tar.bz2",
+          "sha256": "186892539DEDD661276014D71318C8C8F97ECB1250A86625256ABD4DEFBF0D0C",
+          "binary": "https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-libcdio-paranoia-10.2%2B2.0.2-2-any.pkg.tar.zst",
+          "binarySha256": "A36D49CC3D72A16DE86932C0A1432509E8FCB5D5EE7F848933733A9C6193468F",
+          "hashSource": "Official mingw64 repository database retained under artifacts/dev-tools/optical/cdio-packages/mingw64.db",
+          "license": "GPL-2.0-or-later",
+          "linkage": "shared",
+          "reason": "CD error-corrected reads and device byte-order handling",
+          "status": "Integrated"
+        }
+      ],
+      "buildTools": [
+        {
+          "name": "Apache Ant",
+          "version": "1.10.18",
+          "source": "https://downloads.apache.org/ant/binaries/apache-ant-1.10.18-bin.tar.xz",
+          "sha512": "3CC0C48A744DD21E8E7FED30C555E8EFCAC709839C527C57600AB6D7D02383207D7C619D434BB1C9B5FF3F956C77A0C587B1DCFBF3C72EC9D78300CAF82C0567"
+        },
+        {
+          "name": "Meson",
+          "version": "1.9.1",
+          "usage": "existing workspace tool"
+        },
+        {
+          "name": "MinGW64 GCC",
+          "version": "16.2.0",
+          "usage": "existing workspace toolchain"
+        }
+      ]
+    },
+    "Demuxers": [
+      "dvdvideo"
+    ],
+    "Protocols": [
+      "bluray"
+    ],
+    "InputDevices": [
+      "libcdio",
+      "dshow"
+    ],
+    "MovAudioDemand": {
+      "AbiVersion": 65536,
+      "CandidateOnly": false,
+      "Diagnostics": false,
+      "BaselineSha256": "7E7E65C0CBC362B3432AADCBA166902201EFA0999E7D6AA57DEF4353BD441E1F",
+      "PatchSha256": "50214671EC06DB0E141D1DE4FAFD5339DD7C0D57C942B7C1213AB35D6C37C584",
+      "AvformatSha256": "7C90462DF298A13B2B70C7DFC7E73089D5E3AD0A3B71D52F20051430E543278C",
+      "BuildIdentity": "artifacts/Windows/reports/gpu1300-ffmpeg/candidate/attempt-20261121-074143-087fcfcb/build-identity.json"
+    },
+    "WavePcmPrecision": {
+      "CandidateOnly": false,
+      "RiffPatchSha256": "98C8746EE29F02C345FB587231384503D525B10DB0900B05C451CB8BB260BAE2",
+      "CodecPatchSha256": "E861E99178BDB504378E008FF0C6C8EB3CCD3287D15C1A8D64DDD0A924720654",
+      "BaselineAvformatSha256": "7325B7D5F4500A0065883179558421A42634D9B546F1EA39E2802C9ACF721159",
+      "BaselineAvcodecSha256": "1AD170D5CF902817BB62D5FF229C7C5C9C075F31E00DBDAE04F98843852EF026",
+      "CodecProof": {
+        "Accepted": true,
+        "NormalizedBaselineSha256": "8CD10154C61BFB0473FE9C29E9250AD236B2B8C3D1E702DCF5B594DE854F1B1A",
+        "NormalizedUnmodifiedRelinkSha256": "8CD10154C61BFB0473FE9C29E9250AD236B2B8C3D1E702DCF5B594DE854F1B1A",
+        "ProresObjectSha256": "7D1C8B304C452196C1160FC05852C5075A2839E67BC3E7513865B1DC0E3D27C1",
+        "PatchedObjectSha256": "5EB11BCF7BF592622F72BD750467640E3385FF28C7C625C9CAF9B20DA294E11F"
+      },
+      "BuildIdentity": "artifacts/Windows/reports/wave-precision-ffmpeg/codec-archive-composed/build-identity.json"
+    },
+    "MovVideoPacketPts": {
+      "Export": "avformat_ap_mov_video_packet_pts",
+      "MaxPackets": 240,
+      "CandidateOnly": false,
+      "BaselineAvformatSha256": "CBF259D8FA9B292E5950B68E3C16FEECD7A9E703D99FE2F6186D0F0C319B0177",
+      "AvformatSha256": "7C90462DF298A13B2B70C7DFC7E73089D5E3AD0A3B71D52F20051430E543278C",
+      "PatchSha256": "EC8D155DA2DB9091E2420ADFF2064E6DBF02DD75B9FA2AC02684D551628DC510",
+      "WaveRiffObjectSha256": "A0B65DF6059FADDBDE2F982FD46BD656A50D21A60D7BE7B59B9B0A9581D211EC",
+      "BuildIdentity": "artifacts/Windows/reports/mov1334-video-timebase/frozen/attempt-20261121-222043-ceb3a0f4/build-identity.json"
+    },
+    "MatroskaSparseVideo": {
+      "Exports": [
+        "avformat_ap_matroska_enable_sparse_video",
+        "avformat_ap_matroska_sparse_video_stats"
+      ],
+      "CandidateOnly": false,
+      "BaselineAvformatSha256": "CC0A80222712C3F747038F323B928C5D6C7B3E9D25DFE3C9CB197DB186EF51BA",
+      "AvformatSha256": "7C90462DF298A13B2B70C7DFC7E73089D5E3AD0A3B71D52F20051430E543278C",
+      "PatchSha256": "A065A54F0968F1E73CBC62AB3169CC85D12397843D18B0E97113F2601DB9DC52",
+      "ObjectSha256": "022C68657BDAAECD01FB087D31E5850CFB92C70C3043E419F71AD68E77354052",
+      "BuildIdentity": "artifacts/Windows/reports/mkv1351-sparse-private/official-replay/attempt-20261122-072113-ed3d6207/build-identity.json"
+    },
+    "PqToneMapMemory": {
+      "AbiVersion": 65536,
+      "CandidateOnly": false,
+      "InstalledDevelopmentBuild": 1355,
+      "BaselineAvfilterSha256": "2696D5044CCE38F3F3368658140CAF4D4C88571EE9146EBA78289031BCD8680F",
+      "AvfilterSha256": "E799761A91650CB4AFDB0FEA6B6CD9B5063854860D2BDF225A8BD13CA1151939",
+      "Patches": [
+        "BFE7EA611E863821CD78EBE91A9EFC157AD1F8178E7794F29D55DF4F2E46B266",
+        "E0A46B382B95058209DB45795BB27882ED7097725033A5A7AAE2F34C8499C44D"
+      ],
+      "Exports": [
+        "avfilter_graph_memory_abi_version",
+        "avfilter_graph_release_float_pools"
+      ],
+      "BuildIdentity": "artifacts/Windows/reports/pq1354-cpu-profile/replay-memory-sse2-r3/build-identity.json"
+    },
+    "MovVideoUniquePts": {
+      "Export": "avformat_ap_mov_video_packet_pts_unique",
+      "MaxSamples": 1048576,
+      "CandidateOnly": false,
+      "BaselineAvformatSha256": "83ABA862E8A4875C57E7CF28F071354F2CFBDB0C77ACA21EDD1D44B61980E382",
+      "AvformatSha256": "7C90462DF298A13B2B70C7DFC7E73089D5E3AD0A3B71D52F20051430E543278C",
+      "PatchSha256": "B22BC2872FE3837E89EF9225FC91D15FF20170826C906B95FED56F526A2C5B4D",
+      "ObjectSha256": "A00A773E7696EE43B8ED1FC43AD1EB935F8DA4FB59A272D91734590588ED9D8E",
+      "BuildIdentity": "artifacts/Windows/reports/http-original-inspection/attempt-20261122-134607-f7a927a0/build-identity.json"
+    },
+    "WindowsDolbyOrderedPairs": {
+      "Build": 1380,
+      "SourcePatchSha256": "2666EB24B48E66788D87D1534BA0538476BF7920970373A8A4B003B738FF47FB",
+      "BaselineAvfilterSha256": "BA98D672774D7FD7868CB0F1059A33D4080D4EC0F73C756F8E55804F1C991231",
+      "AvfilterSha256": "74952AAA315E1CDA41BD1AEF5BDFC8F28DA1D7C1DE0AA69039E0DBCEC61C0CCF",
+      "NoExportChanges": true,
+      "NoDependencyChanges": true,
+      "Runtime": "V:\\autoSD\\artifacts\\Windows\\reports\\dovi1380-ordered-pairs\\candidate-r3\\runtime"
+    },
+    "HlsSampleAesTransport": {
+      "CandidateOnly": false,
+      "BaselineAvformatSha256": "BDE1866C1FF29FC5D34C1E1A748B158CFF3BB0A06501EFAC95092D0356CD5B11",
+      "AvformatSha256": "7C90462DF298A13B2B70C7DFC7E73089D5E3AD0A3B71D52F20051430E543278C",
+      "PatchSha256": "49F8C65D7CCD030B7718A0D77AB0095C9D7CFD1AF623A86B7873A8D3F81FB728",
+      "ObjectSha256": "C40B5800A7B0EF64A077D48E78B676DDFE30684BAC7A3B2EB3CE3C8BD829D026",
+      "BuildIdentity": "artifacts/Windows/reports/hls1418-shared-build/attempt-20261123-110709-07ae5c1e/build-identity.json",
+      "DecodeEvidence": "artifacts/Windows/reports/hls1418-decode-identity/verified.json"
+    },
+    "HlsFmp4TfdtClock": {
+      "CandidateOnly": false,
+      "BaselineAvformatSha256": "0F6AE5911D51076A77A9C168E20D66A13D757788DC622ABF51E3E519F3624CE0",
+      "AvformatSha256": "7C90462DF298A13B2B70C7DFC7E73089D5E3AD0A3B71D52F20051430E543278C",
+      "PatchSha256": "321F5DE67CEAEFF0C1CA8FEDE6A6606637C096BFC778E0A586908026083C4E80",
+      "HlsObjectSha256": "5A1D6426C644C47D52C49F77734D50E2AEAFA3054D0B9B51485703950A508505",
+      "MovObjectSha256": "3D8D89B8A816C391E1AFE4A64866605777883E150B2CA1DEF59EAABAE19E939D",
+      "BuildIdentity": "artifacts/Windows/reports/hls1424-tfdt-native/attempt-20261123-132023-e0c1e822/build-identity.json",
+      "PacketComparison": "artifacts/Windows/reports/hls1424-tfdt-clock/packet-clock-comparison.json",
+      "WindowPlayback": "artifacts/Windows/reports/hls1424-tfdt-clock/replayed-signed-window/result.json"
+    },
+    "RawVideoPacketReference": {
+      "CandidateOnly": false,
+      "OptIn": "AUTOCARD_FFMPEG_RAWVIDEO_REF_PACKET=1",
+      "AvcodecSha256": "F09DA2A19C0C31CB347159213382EFB2631095826B0B2A0273EAEECB04159D1D",
+      "BaselineAvcodecSha256": "418B668008FD2CA2215EF77EAA178A3B45FFFCD09B0D3310D5D59673E177961D",
+      "PatchSha256": "A6F7D80F34B8C8D8075D5003A8D7098357E388F8691B31176DA4B7DA29C55FC6",
+      "ObjectSha256": "D77151A3DDB50C4F5DA32F172CA61601FF625863107AFF6EFAA90598FDE9B753",
+      "SourceSha256": "F143CF5ADEF8C462EABB57CB8A49F16A1DE2EB444D78D4AF6F1B01B5254C7119",
+      "PreviousIdentitySha256": "4AD766D40B0F8E669E7629BBBD616A34F11435B269976EA5BA3334C243DDF6EC",
+      "Exports": 174
+    },
+    "NamedPipeRawVideoDirect": {
+      "CandidateOnly": false,
+      "OptIn": "AUTOCARD_FFMPEG_MUX_DIRECT=1",
+      "FfmpegSha256": "AC68BC3A813E056E1EF1A133B747C4EFD08E5C42C8E40F949E1AC2FAD7F48723",
+      "BaselineFfmpegSha256": "8D348BF89942752A196929EEDB151F9AD88CB5BAAA4178AD099D0B24118FE5BC",
+      "PreviousIdentitySha256": "0B2BE7D5962AFBF66EA3A767E7CA1DE266F5C6E3D0A413CC12F060006E9D24A7",
+      "PatchSha256": "877192956CF20F7DBBB47C660BEA37DDE0C61A0E0DA352BB0C2CC086A8CED2FE",
+      "SourceSha256": "5606F108545DE0F21BBBD48E0AD43FA2409EFE0450144CF4248CC1146A204423",
+      "ObjectSha256": "8E3C8C307C7FCFC1AF4CCFC1F51D70246B52C96737ABBF03EC9C5E5FDCEBF356",
+      "PipePrefix": "\\\\.\\pipe\\autocard-preview-"
+    },
+    "StaticS16beDemand": {
+      "CandidateOnly": false,
+      "Export": "avformat_ap_mov_prepare_selected_s16be",
+      "Ordinal": 61,
+      "BaselineAvformatSha256": "B5684B983F494BC953933324757801DF061E8EB10AA8B9D3294324E0C8506AAF",
+      "AvformatSha256": "7C90462DF298A13B2B70C7DFC7E73089D5E3AD0A3B71D52F20051430E543278C",
+      "PatchSha256": "C4CC54A4E727B6AC74C30993186E661AD2E2788EC843E3E1856E24106EF38C3A",
+      "MovObjectSha256": "0AF204D08B76786EB3057108BEAFB82699656F365C2C862FA575765AF8EAC2D8",
+      "BuildIdentity": "artifacts/Windows/reports/sony-gpu-joint-1586/ffmpeg-adoption.json"
+    },
+    "HdrAacDemandQuery": {
+      "Export": "avformat_ap_mov_query_hdr_aac_demand_v1",
+      "Ordinal": 62,
+      "Version": 65536,
+      "CandidateOnly": false,
+      "PatchSha256": "71AB240E1272671D3B64F34E8021E0B23399FF2F2C82AB9F06659CE7DF2812F0",
+      "AvformatSha256": "7C90462DF298A13B2B70C7DFC7E73089D5E3AD0A3B71D52F20051430E543278C",
+      "LegacyProtocolManifestKeysRebound": [
+        "MovAudioDemand",
+        "MovVideoPacketPts",
+        "MatroskaSparseVideo",
+        "MovVideoUniquePts",
+        "HlsSampleAesTransport",
+        "HlsFmp4TfdtClock",
+        "StaticS16beDemand"
+      ],
+      "BaselineAvformatSha256": "6CBFF1102C2EA44873C15599082CD02425B16E268992387F14892F4E3301B64A",
+      "MovObjectSha256": "AAC6006BA26D0DCAE232F26847BC3A5B5FCA2F0A068646288101131194D70958",
+      "SourceSha256": "95EC7FFF41EBC2F536DF71CEC7A0B8AB524A767E16C064339D17A155BBDC51B0"
+    },
+    "DolbySignalEotf": {
+      "Build": 1649,
+      "CandidateOnly": false,
+      "LibplaceboPatch": "libplacebo-dovi-signal-eotf.patch",
+      "LibplaceboPatchSha256": "1B9B3689AE307B94DDE3113E664ADD70134D71399E55561837EEF3EA4B9C6D61",
+      "BaselineLibplaceboSha256": "D5545F4E43DA0C9565384C122CFD7F37B23980BD882D127CC38D36CDFAD68121",
+      "LibplaceboSha256": "5A5666CD40E1D7EB7EBE872F3AC98FEAECCCF7DC4D0BAA337DF7C5687D06DF29",
+      "LibplaceboDeltaBytes": -239862,
+      "BaselineAvfilterSha256": "35A9FEA7E7F61F031ADD9AF0E995C0C3E9345FEF5B3CA1FE5A1760BAC9D520DC",
+      "AvfilterSha256": "4A806D1FA183759ACCE726B1C045223E6F4BA08720CC3216641744F69BDDFD3A",
+      "AvfilterDeltaBytes": 1024,
+      "NoExportChanges": true,
+      "NoDependencyChanges": true
+    },
+    "DolbyEnhancementFix": {
+      "Build": 1700,
+      "CandidateOnly": false,
+      "LibplaceboPatch": "libplacebo-377-dovi-el-fix.patch",
+      "LibplaceboPatchSha256": "28AF07CA8232E8FAB40A6E56C0B4121360D5EF5C7F9BEE72D8BA55AAE47AB8D1",
+      "AvfilterPatch": "libplacebo-dolby-el-color-fix.patch",
+      "AvfilterPatchSha256": "94FD17573A96CF111C6A979C33A6246603AEFC7213D2FBF3F8C634BD5321C2EA",
+      "BaselineLibplaceboSha256": "EF4B3BD83CE05843EEECF6779AAAEAE189A51B8C3A2ECCFF0CE3B5E33066F46F",
+      "LibplaceboSha256": "936EB2808362D3A741E9448CE4F5FE55633AECB2EA87C39A4EF99E2315780E08",
+      "LibplaceboDeltaBytes": -7213,
+      "BaselineAvfilterSha256": "1453CBBC7798F68CD0E1C1D8A206E49B254DE73DD7F04A80078B5FC5339418C8",
+      "AvfilterSha256": "D2845221B5810AAF4B6135B8B667CF81550ABBB31BBB910FCCFD909FAEC566BD",
+      "AvfilterDeltaBytes": -29867,
+      "NoExportChanges": true,
+      "NoDependencyChanges": true
+    },
+    "DolbyCreativeTrim": {
+      "Build": 1701,
+      "CandidateOnly": false,
+      "LibplaceboPatch": "libplacebo-377-dovi-l2-trim.patch",
+      "LibplaceboPatchSha256": "34ADC949FC35FAF00DB5D7872FA9F41B0E4052CFB95531A271E9AEB49AAFAE5C",
+      "BaselineLibplaceboSha256": "936EB2808362D3A741E9448CE4F5FE55633AECB2EA87C39A4EF99E2315780E08",
+      "LibplaceboSha256": "990BCB832B4E956D900867409981B59F74F3CDA3F5DB061976722A3557A825CA",
+      "LibplaceboDeltaBytes": -1536,
+      "BaselineAvfilterSha256": "D2845221B5810AAF4B6135B8B667CF81550ABBB31BBB910FCCFD909FAEC566BD",
+      "AvfilterSha256": "74952AAA315E1CDA41BD1AEF5BDFC8F28DA1D7C1DE0AA69039E0DBCEC61C0CCF",
+      "AvfilterDeltaBytes": 2560,
+      "NoExportChanges": true,
+      "NoDependencyChanges": true
+    },
+    "License": "LGPL-3.0-or-later",
+    "DualGroupIsolation": true,
+    "GplTools": {
+      "License": "GPL-3.0-or-later",
+      "ProcessIsolated": true,
+      "UserReplaceable": true,
+      "Files": [
+        {
+          "Name": "autocard-optical-gpl.exe",
+          "Bytes": 52224,
+          "Sha256": "8B7BD929ECBF3FFD7725E18B80F9B9322A6C56B3499B6AE3FC8C1D6EA404FE70"
+        },
+        {
+          "Name": "avcodec-gpl-63.dll",
+          "Bytes": 20054016,
+          "Sha256": "0E2B6A442611F83C2B0A37E4A582A6830DD0C27343EA691FE64BB4F33A51094B"
+        },
+        {
+          "Name": "avdevice-gpl-63.dll",
+          "Bytes": 162816,
+          "Sha256": "4D11EBC94C482067E220B90EBF0D88E3D673B0D1AC914F457FD46DD2024B6FF0"
+        },
+        {
+          "Name": "avfilter-gpl-12.dll",
+          "Bytes": 6576640,
+          "Sha256": "1E395C56B92A2818CBD2A52F7F57008B9CE7B4E4F068E5AAB1FA4035B607542E"
+        },
+        {
+          "Name": "avformat-gpl-63.dll",
+          "Bytes": 2919424,
+          "Sha256": "AA9283C1CF700483491EBD788BEBEB0D1E44C519E17AE5A0F7FA74ADA6B264CD"
+        },
+        {
+          "Name": "avutil-gpl-61.dll",
+          "Bytes": 1251328,
+          "Sha256": "2D1F9421A5880FEE6B13A9627BDA0B14C03472454F5A1FC81F9E7F692E306A6A"
+        },
+        {
+          "Name": "ffmpeg-gpl.exe",
+          "Bytes": 468992,
+          "Sha256": "D4B8391EE191738CD51EBB2EE64C7ABADD751452374E7E0D79B0A3EFD663E0E8"
+        },
+        {
+          "Name": "ffprobe-gpl.exe",
+          "Bytes": 219136,
+          "Sha256": "A6E82CC1AF7A5D174D9FFAD256F039E4DA23CA9891CF2BB37EAA424A6311C2F8"
+        },
+        {
+          "Name": "libcdio_cdda-2.dll",
+          "Bytes": 62091,
+          "Sha256": "FC7D6A36ED1D68BD2E478C396C682CDEC71280D664ABC06D599AA8E9FA452997"
+        },
+        {
+          "Name": "libcdio_paranoia-2.dll",
+          "Bytes": 35311,
+          "Sha256": "5DE2609BE64DC1BAF3FB9ECCF83C3CF3F9B8015CDBEC7A18E669AD532D973F74"
+        },
+        {
+          "Name": "libcdio-21.dll",
+          "Bytes": 221337,
+          "Sha256": "05F0262CC4A4525A627A508D3DDAC1AFA1193D83D06CE8C51AFF524A64B7C4A0"
+        },
+        {
+          "Name": "libdavs2-16.dll",
+          "Bytes": 247808,
+          "Sha256": "6B1BF279DDAF3D2AF99FB03667F443E9E4D6679010FD1054EFDB820C747F6E0E"
+        },
+        {
+          "Name": "libdvdnav-4.dll",
+          "Bytes": 186289,
+          "Sha256": "01757E27F496FB51B7D9ACD5C10B131019C66FCEB4F967900AFF2256226F83C9"
+        },
+        {
+          "Name": "libdvdread-8.dll",
+          "Bytes": 236429,
+          "Sha256": "3376EF62A739CFACE7B8302C092408F8916FE7AB3398622219349759180DD191"
+        },
+        {
+          "Name": "libx264-165.dll",
+          "Bytes": 2024174,
+          "Sha256": "0D814D13DB7EEAC0FF5264ED86D376F9260746323107CB07AFFB6C306B240329"
+        },
+        {
+          "Name": "libx265-217.dll",
+          "Bytes": 22667339,
+          "Sha256": "23A4579CF07AD233818D53F941E846847876CB68F57E4492F943D26463CC995F"
+        },
+        {
+          "Name": "swresample-gpl-7.dll",
+          "Bytes": 178688,
+          "Sha256": "1D52D1E14E7ECC00A7F4C7EA00648146F142B2A35A1AF46D33574D9DC395B1A2"
+        },
+        {
+          "Name": "swscale-gpl-10.dll",
+          "Bytes": 2196480,
+          "Sha256": "3442A067C8F8F8DD86F542F36CF18F9D2F024EAD6471B91B23F13001DD37FE4E"
+        }
+      ]
+    }
+  },
+  "libplaceboTargetPeak": true,
+  "SdrDisplayPatch": {
+    "Path": "scripts/build/ffmpeg/patches/libplacebo-target-peak.patch",
+    "Sha256": "0B82F154961C16FD96363775EF2BCA13AC5C7F966F194E74AEF7DBAF85F1BD76",
+    "Report": "artifacts/reports/player-install-20261020/sdr-display-filter-probe",
+    "DependencyVersionsChanged": false
+  },
+  "Patches": [
+    {
+      "Name": "bluray-explicit-playlist.patch",
+      "Sha256": "6F3A3159EC60190BCF595D5D592940ACD4A82F10F7501169303632EDF7107746"
+    },
+    {
+      "Name": "bluray-playlist-clock.patch",
+      "Sha256": "2848E83220BA76E54BF34908CF30E82E4AAEE2EC92FCFCD31EFB6783EAA3F920"
+    },
+    {
+      "Name": "cdio-track-timeline.patch",
+      "Sha256": "C2FF4CC047FC5D77DE39881783E46A6566C121C724972AEE012713C8E65A04B8"
+    },
+    {
+      "Name": "ffprobe-dolby-layer-roles.patch",
+      "Sha256": "A869A6F06C24F2757DEBE170D7E125F5D5258CD9D0F84E4D187E6442320D3F91"
+    },
+    {
+      "Name": "libplacebo-dolby-enhancement.patch",
+      "Sha256": "4146A63AEC22644FAFECB6A3A4D2EB336D6345DD5176239E8C67C1F70CB76B6E"
+    },
+    {
+      "Name": "libplacebo-target-peak.patch",
+      "Sha256": "0B82F154961C16FD96363775EF2BCA13AC5C7F966F194E74AEF7DBAF85F1BD76"
+    },
+    {
+      "Name": "libx265-old-api.patch",
+      "Sha256": "BBF67979D1481FE2E7AD2A1E25ADC5F1851CB669821710F192AA1DDE5CE80D64"
+    },
+    {
+      "Name": "truehd-mat-trailer.patch",
+      "Sha256": "57D0767E23D4B926032A08F43F9BAA2551624546815D88E1106AC1308C86D4C2"
+    },
+    {
+      "Name": "dtshd-strict-capacity.patch",
+      "Sha256": "0CEA9D880A39CA2270DBF26E22BDD8B2C3F7A6B5CA952169650F0383706817E5"
+    },
+    {
+      "Name": "prores-invalid-colour-metadata.patch",
+      "Sha256": "F994B93D6626A3B2AA60B48A2F293BD1BDE7617E2691BC7EAA241DCE7D9B5BDE"
+    },
+    {
+      "Name": "mov-demand-audio.patch",
+      "Sha256": "50214671EC06DB0E141D1DE4FAFD5339DD7C0D57C942B7C1213AB35D6C37C584"
+    },
+    {
+      "Name": "wav-extensible-pcm24-in32.patch",
+      "Sha256": "98C8746EE29F02C345FB587231384503D525B10DB0900B05C451CB8BB260BAE2"
+    },
+    {
+      "Name": "pcm-preserve-24-in-32-valid-bits.patch",
+      "Sha256": "E861E99178BDB504378E008FF0C6C8EB3CCD3287D15C1A8D64DDD0A924720654"
+    },
+    {
+      "Name": "mov-video-packet-pts.patch",
+      "Sha256": "EC8D155DA2DB9091E2420ADFF2064E6DBF02DD75B9FA2AC02684D551628DC510"
+    },
+    {
+      "Name": "matroska-sparse-video.patch",
+      "Sha256": "A065A54F0968F1E73CBC62AB3169CC85D12397843D18B0E97113F2601DB9DC52"
+    },
+    {
+      "Name": "pq-required-inplace-memory.patch",
+      "Sha256": "BFE7EA611E863821CD78EBE91A9EFC157AD1F8178E7794F29D55DF4F2E46B266"
+    },
+    {
+      "Name": "pq-mobius-sse2.patch",
+      "Sha256": "E0A46B382B95058209DB45795BB27882ED7097725033A5A7AAE2F34C8499C44D"
+    },
+    {
+      "Name": "mov-video-unique-pts.patch",
+      "Sha256": "B22BC2872FE3837E89EF9225FC91D15FF20170826C906B95FED56F526A2C5B4D"
+    },
+    {
+      "Name": "libplacebo-dolby-ordered-pairs.patch",
+      "Sha256": "2666EB24B48E66788D87D1534BA0538476BF7920970373A8A4B003B738FF47FB"
+    },
+    {
+      "Name": "hls-sample-aes-transport.patch",
+      "Sha256": "49F8C65D7CCD030B7718A0D77AB0095C9D7CFD1AF623A86B7873A8D3F81FB728"
+    },
+    {
+      "Name": "hls-fmp4-tfdt-clock.patch",
+      "Sha256": "321F5DE67CEAEFF0C1CA8FEDE6A6606637C096BFC778E0A586908026083C4E80"
+    },
+    {
+      "Name": "rawvideo-reference-packet.patch",
+      "Sha256": "A6F7D80F34B8C8D8075D5003A8D7098357E388F8691B31176DA4B7DA29C55FC6"
+    },
+    {
+      "Name": "rawvideo-preview-pipe-direct.patch",
+      "Sha256": "877192956CF20F7DBBB47C660BEA37DDE0C61A0E0DA352BB0C2CC086A8CED2FE"
+    },
+    {
+      "Name": "mov-static-s16be-demand.patch",
+      "Sha256": "C4CC54A4E727B6AC74C30993186E661AD2E2788EC843E3E1856E24106EF38C3A"
+    },
+    {
+      "Name": "mov-hdr-aac-query-v1.patch",
+      "Sha256": "71AB240E1272671D3B64F34E8021E0B23399FF2F2C82AB9F06659CE7DF2812F0"
+    },
+    {
+      "Name": "libplacebo-dovi-signal-eotf.patch",
+      "Sha256": "1B9B3689AE307B94DDE3113E664ADD70134D71399E55561837EEF3EA4B9C6D61"
+    },
+    {
+      "Name": "libplacebo-377-dovi-l2-trim.patch",
+      "Sha256": "34ADC949FC35FAF00DB5D7872FA9F41B0E4052CFB95531A271E9AEB49AAFAE5C"
+    }
+  ],
+  "ValidatedCandidate": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/promotion/merge-order.json",
+  "dolbyLayeredVideo": true,
+  "DolbyEnhancementEvidence": "artifacts/reports/player-install-20261020/optical-p7-regression-Debug; repeat with promoted family under artifacts/reports/cd-playback-20261021",
+  "network": true,
+  "windowsSchannel": true,
+  "IdentityReconciliation": {
+    "PreviousMetadataSha256": "92302BF977650DB40C0CEA70508ED874036B1CA421CC4577A0E8F5D21EB55F59",
+    "Kind": "UnsignedByteIdentity",
+    "Scope": "Corrects stale final byte identities only; not new feature tests, signature, source authentication, license approval or binary change",
+    "Evidence": "artifacts/reports/autoplay-protection-20261022/ffmpeg-identity-C/network-candidate-byte-comparison.json",
+    "SourceCandidate": "artifacts/ffmpeg-build/network-shared-20261021",
+    "Date": "2026-10-23",
+    "AppliesTo": "Historical correction of the unchanged shared build identities; avformat is superseded by BitstreamSharedUpdate."
+  },
+  "PreviousSharedBuildPromotion": {
+    "ValidatedCandidate": "artifacts/reports/player-ingest-streaming-20261021/media-promotion.json",
+    "PromotedAt": "2026-10-21T17:05:12.7944399+08:00",
+    "Scope": "Historical 2026-10-21 base; does not identify the current patched avformat candidate."
+  },
+  "BitstreamSharedUpdate": {
+    "State": "MetadataPreparedForAppliedNativeCandidatePendingMainValidationAndReleaseGates",
+    "Binary": {
+      "Path": "artifacts/release-staging/bitstream-strict-candidate-20261023-02/avformat-63.dll",
+      "Bytes": 2908160,
+      "Sha256": "7E7E65C0CBC362B3432AADCBA166902201EFA0999E7D6AA57DEF4353BD441E1F"
+    },
+    "PreviousBinarySha256": "96250D0982DD6858AFC6D80D227A2FADE5C3CA35F05A87FF6BC9ECB2715D1591",
+    "BinaryGrowthBytes": 1536,
+    "Comparison": {
+      "CandidateDirectoryFiles": 60,
+      "ProgramBinaries": 59,
+      "ChangedProgramBinaries": 1,
+      "UnchangedProgramBinaries": 58,
+      "CandidateProvenanceSidecar": {
+        "Path": "artifacts/release-staging/bitstream-strict-candidate-20261023-02/runtime-provenance.json",
+        "Bytes": 16905,
+        "Sha256": "96120E263CA0CB2BA5A59B6CCA07B85C58E371307CED8CE1B58B2914F351DAC9"
+      },
+      "SidecarIsNotAnUnchangedProgramFile": true,
+      "PreBMainBuildInfoWasSeparatelyUnchangedUntilThisMetadataUpdate": true
+    },
+    "PromotionPlan": {
+      "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/promotion/merge-order.json",
+      "Bytes": 7680,
+      "Sha256": "44D62B8D9FC34F6B40888735408B3DF3ECDBBE312AA86FF59D407FA2A9E4D19D"
+    },
+    "Source": {
+      "CurrentCache": {
+        "Path": "artifacts/dev-tools/ffmpeg-9.0.2/libavformat/spdifenc.c",
+        "Bytes": 27821,
+        "Sha256": "9E1E15C7D0629E5E219E9A84EC7D85FEEA764D6D8B70E2DBF57A6639B1145EFA"
+      },
+      "OriginalSpdifencSha256": "7A6D6EBA8A3D26570114FD17BD3503F339520C5A3DB6164C98F6EAD38F514294",
+      "AfterMatSha256": "4FBD3B12C087E8543D267AE7AEF5411F402DC79BC95D20371910B595E39F04B2",
+      "Patches": [
+        {
+          "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/scripts/build/ffmpeg/patches/truehd-mat-trailer.patch",
+          "Bytes": 4465,
+          "Sha256": "57D0767E23D4B926032A08F43F9BAA2551624546815D88E1106AC1308C86D4C2"
+        },
+        {
+          "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/scripts/build/ffmpeg/patches/dtshd-strict-capacity.patch",
+          "Bytes": 2446,
+          "Sha256": "0CEA9D880A39CA2270DBF26E22BDD8B2C3F7A6B5CA952169650F0383706817E5"
+        }
+      ],
+      "PreparationReceiptsAreHistorical": true
+    },
+    "Build": {
+      "ReplayRecipe": {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/scripts/build/ffmpeg/build-ffmpeg.sh",
+        "Bytes": 12656,
+        "Sha256": "B8F1F55C995FBC7E9C8596DE07DE42CE8C203F43D54E3B8FD9F86A128D2952DD"
+      },
+      "ActualNativeCommands": {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/direct-native-commands.json",
+        "Bytes": 15287,
+        "Sha256": "01C960890702CCF8394B360FCF501095AB408BC9DFDD31312CC3022D55CB9BD3"
+      },
+      "MakePlan": {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/native-r2/native-Plan.stdout.log",
+        "Bytes": 10296,
+        "Sha256": "67BB04B9BDFB4C72299E5A015ABBF6EDAAB49C0135E2811BD94FB974ECB53F63"
+      },
+      "Compiler": {
+        "Path": "artifacts/dev-tools/msys64/mingw64/bin/gcc.exe",
+        "Bytes": 3301173,
+        "Sha256": "43DA9BEE34F4794B60405CB8257D0D49A2F851C62C50DD6CC493E02AB31D27CB"
+      },
+      "Linker": {
+        "Path": "artifacts/dev-tools/msys64/mingw64/bin/g++.exe",
+        "Bytes": 3303733,
+        "Sha256": "9567751089410AC96C5A450E2179B920F905C5BEBE5773540A6711F97789BBF5"
+      },
+      "FrozenInputs": [
+        {
+          "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/bounded-replay-r4/native/frozen-spdif-inputs.json",
+          "Bytes": 7141,
+          "Sha256": "2ED17888B476FF73D3B23BF486D9E23864DAF795E369FDDF3C590541ECB43065",
+          "Count": 55
+        },
+        {
+          "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/bounded-replay-r4/native/frozen-avformat-link-inputs.json",
+          "Bytes": 111416,
+          "Sha256": "6898019EAE673442AAD8D5882ED34B855AA87A0DEA8062D84D8033642763B7A8",
+          "Count": 619
+        }
+      ],
+      "FrozenInputRevalidation": "Recorded bounded-replay-r4; this metadata task hashes the manifests, not a new build or revalidation of all 674 entries.",
+      "ArgumentPolicy": "Only /v/autoSD paths become V:/autoSD for native argv. Configure cache wrapper forwards non-probe compiles to this same gcc; no flags/options removed. Link uses exact g++ argv from make, not extra dependent relinks."
+    },
+    "SoftwareEvidence": [
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/bounded-replay-r4/group-result.json",
+        "Bytes": 188,
+        "Sha256": "6FB1B4822B889268F4DD896742C5654EF699FC8D67030C588B3271CD7601FE77"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/bounded-replay-r4/assertions.json",
+        "Bytes": 10250,
+        "Sha256": "063228DAC700FCF2F5C0499F88C461B30594CE246DD1B0739EB59F808B9268C6"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/bounded-replay-r4/native/avformat-exports.json",
+        "Bytes": 404,
+        "Sha256": "360D41E0EFC0982D76FCFC4BAD141D282D5A49B04C66B0B51D63430D423CDD48"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/bounded-replay-r4/native/pe-closure.json",
+        "Bytes": 9646,
+        "Sha256": "C0E2AA54A2DEBC4F7639672DC252DC3DD13D7A96EEB06EAC1635CFDA6F7C3B6C"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/bounded-replay-r4/native/mat-boundary-audit.json",
+        "Bytes": 2194,
+        "Sha256": "ECCF895AFFC311FFA5C56018391297B50A317DA310C741CE4B759F13C7E39508"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/bounded-replay-r4/native/dts-capacity-audit.json",
+        "Bytes": 905,
+        "Sha256": "D030AB6C942ED2A9CF75CD02E6869DB65E8AD96916A99F6BB699F47F14E7D304"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/bounded-replay-r4/ma/encoded-byte-audit.json",
+        "Bytes": 780,
+        "Sha256": "EBC9AF5EEBACC59246C471EAD6D6C0279D33AA4F9A2C387C05E5F2892E2E6A16"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/bounded-replay-r4/ma/pcm-audit.json",
+        "Bytes": 546,
+        "Sha256": "8FD152248C4D522B34AE4C4A479BB2281B4D1B9046F2C82CD772F59B69989A6D"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/ma-core-extension-r1/comparison.json",
+        "Bytes": 776,
+        "Sha256": "1F6C5031BE2B813902B484E9382454E21BDEF90007F15983B4F7B858CBCC5E1F"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/overlay-r6/group-result.json",
+        "Bytes": 188,
+        "Sha256": "37F854075CFB5003F26D3273454766F1DB8BAB8B5EBA9F9AF675689ECFAA2E1C"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/overlay-r6/assertions.json",
+        "Bytes": 21220,
+        "Sha256": "18B7C7166E0036022D661F27049F54A7DD5A9DFD0A1747A4FE94F1437A745BB9"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/production-start-api-r1/group-result.json",
+        "Bytes": 188,
+        "Sha256": "7FE05D7ED665887EC22EF967008FB60ECA7F0AF747289C0A48D9D40B7F5E7F74"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/evidence/production-start-api-r1/assertions.json",
+        "Bytes": 7429,
+        "Sha256": "506419EFC3D4F60CE0B6A9D49C31AC3674C425D38572E253F72D9EDD9608B181"
+      },
+      {
+        "Path": "artifacts/reports/autoplay-protection-20261022/bitstream-B-staged/handoff.json",
+        "Bytes": 4642,
+        "Sha256": "608E9B16B0959FFD8F2F69B4F208D69B1094668643FE76B052A1B225AD09D198"
+      }
+    ],
+    "ValidationScope": {
+      "BackendBaselineDebugTests": 76,
+      "BackendBaselineReleaseTests": 76,
+      "UiBaselineDebugTests": 36,
+      "UiBaselineReleaseTests": 36,
+      "FinalPreCancellationChangeDebugTests": 11,
+      "FinalPreCancellationChangeReleaseTests": 11,
+      "Full76And36NotRerunAfterFinalPreCancellationChange": true,
+      "RealDtsHdMaEncodedBytesPreserved": true,
+      "RealDtsHdMaPcmBitIdentical": true,
+      "MaExtensionContributesToDecodedPcm": true,
+      "ExportNamesOrdinalsForwardersUnchanged": true,
+      "ExportCount": 156,
+      "PhysicalDriverInitialized": false,
+      "PhysicalBytesTransmitted": false,
+      "AvrReceptionVerified": false,
+      "ContinuousSourcePtsVerified": false,
+      "NonzeroBitstreamSeekDisabled": true,
+      "IndependentHraDtsXMlpJocAcceptance": false
+    },
+    "TrustAndDistribution": {
+      "HashMeaning": "Byte identity and local provenance trace only; not source authentication or production release signature.",
+      "UpstreamSourceSignatureUnchanged": true,
+      "ProductionSigning": "Unavailable",
+      "CorrespondingSourceDistributionEvidence": "Not established; public distribution gate remains open",
+      "LicenseAssessment": "Existing license declarations and texts retained; no legal certification."
+    }
+  },
+  "DeviceSharedUpdate": {
+    "Date": "2026-10-26",
+    "SizeDelta": 68096,
+    "Library": "avdevice-63.dll",
+    "Bytes": 161792,
+    "Evidence": "artifacts/reports/player-ux-20261026/ffmpeg-device-config",
+    "OriginalSha256": "ADFCDA2AE3C3DA81CD5054CE16213C04F2BF2735274FAF78E53E02E4D18747D8",
+    "Sha256": "D9CAE7C5ED4433E7AB19C05E4AC2E774401FD06D44150745004DD632A2B44708",
+    "Configuration": "Only CONFIG_DSHOW_INDEV 0 -> 1; other shared libraries and CLI unchanged",
+    "Compiler": "gcc 16.2.0 (MSYS2 Rev4), same frozen toolchain"
+  },
+  "ProresMetadataUpdate": {
+    "Date": "2026-10-28",
+    "VersionUnchanged": "9.0.2",
+    "Source": "libavcodec/proresdec.c",
+    "OriginalLibrarySha256": "79640DA7C11CA459ECF7E4983974DCFCE0EDA2C542CC5D63891E704E6E9CBB1B",
+    "LibrarySha256": "1AD170D5CF902817BB62D5FF229C7C5C9C075F31E00DBDAE04F98843852EF026",
+    "Bytes": 20019200,
+    "PublicExportsVerified": true,
+    "EncoderAndDecoderListsUnchanged": true,
+    "ActualArriMovFrames": 4,
+    "Evidence": "artifacts/reports/player-refinements-20261028/ffmpeg-final"
+  },
+  "OpticalLoopbackVfs": {
+    "Version": 1,
+    "CandidateOnly": false,
+    "PreviousLibrarySha256": "C446277A98EEA03110277DE46BEE03C45B446239EF586EEB96F82D5DB25E80F0",
+    "BdjVirtualRootPatchSha256": "77454B3590070D365D4979610B5DF22B19AD9D5625EC6DB2E61F652F252C4057",
+    "PatchSha256": "3100EE27F663A956DD825D7B6F584E42384F3752ABBE4425E5ABF7B4A6E175A9",
+    "HeaderSha256": "A511379E1D5F578906643B1CBB956210D24F7C3573C00169DA835F2D2CD795EF",
+    "ServerDecodesMedia": false,
+    "LibrarySha256": "FE6D82D1100A68908E79DE538EA4CC5F5149ACDD07807517784D83582BEB4653",
+    "SourcePromotionEvidence": "artifacts/reports/feedback-20261101/optical-source-promotion-r1"
+  },
+  "OpticalGraphicsStreams": {
+    "PatchSha256": "57DBAFABA6A9C73B2A36E42E54B43F49D7CC1D93B5887D006A324463790A4465",
+    "LibrarySha256": "FE6D82D1100A68908E79DE538EA4CC5F5149ACDD07807517784D83582BEB4653",
+    "PreviousLibrarySha256": "31F3D9A8C75EF60E89348F9BFD0067B66790D840EEDD8279B40E8B4E944C1366"
+  },
+  "GplFfmpegSha256": "D4B8391EE191738CD51EBB2EE64C7ABADD751452374E7E0D79B0A3EFD663E0E8",
+  "GplFfprobeSha256": "A6E82CC1AF7A5D174D9FFAD256F039E4DA23CA9891CF2BB37EAA424A6311C2F8",
+  "OpticalGplSha256": "8B7BD929ECBF3FFD7725E18B80F9B9322A6C56B3499B6AE3FC8C1D6EA404FE70",
+  "License": "LGPL-3.0-or-later (shared core) + GPL-3.0-or-later (independent CLI group)",
+  "GplDllCount": 15,
+  "TotalBinaryCount": 73,
+  "LgplDualMigration": {
+    "Build": 1728,
+    "Date": "2026-12-10",
+    "LgplLicense": "LGPL-3.0-or-later",
+    "GplLicense": "GPL-3.0-or-later",
+    "LgplBinaryCount": 55,
+    "GplBinaryCount": 18,
+    "AvformatExports": 164,
+    "AvcodecExports": 174,
+    "BackupPath": "archive/release-backups/ffmpeg-win-x64-pre-lgpl-1727",
+    "GplGateEvidence": "artifacts/Windows/reports/lgpl-migration-1726/gpl-gate.json"
+  }
+}

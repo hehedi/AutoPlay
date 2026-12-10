@@ -1,0 +1,197 @@
+--- a/libavdevice/libcdio.c
++++ b/libavdevice/libcdio.c
+@@ -34,6 +34,8 @@
+ #endif
+ 
+ #include "libavutil/log.h"
++#include "libavutil/avstring.h"
++#include <inttypes.h>
+ #include "libavutil/opt.h"
+ 
+ #include "libavformat/avformat.h"
+@@ -44,7 +46,11 @@
+     const AVClass       *class;
+     cdrom_drive_t       *drive;
+     cdrom_paranoia_t *paranoia;
++    int32_t first_sector;
++    int32_t current_sector;
+     int32_t last_sector;
++    int track;
++    char *toc;
+ 
+     /* private options */
+     int speed;
+@@ -55,61 +61,79 @@
+ {
+     CDIOContext *s = ctx->priv_data;
+     AVStream *st;
+-    int ret, i;
++    int ret = AVERROR(EINVAL), i, byte;
+     char *err = NULL;
++    char fingerprint[17];
++    uint64_t hash = UINT64_C(14695981039346656037);
+ 
+     if (!(st = avformat_new_stream(ctx, NULL)))
+         return AVERROR(ENOMEM);
+     s->drive = cdio_cddap_identify(ctx->url, CDDA_MESSAGE_LOGIT, &err);
+-    if (!s->drive) {
+-        av_log(ctx, AV_LOG_ERROR, "Could not open drive %s.\n", ctx->url);
+-        return AVERROR(EINVAL);
+-    }
+-    if (err) {
+-        av_log(ctx, AV_LOG_VERBOSE, "%s\n", err);
+-        free(err);
+-    }
+-    if ((ret = cdio_cddap_open(s->drive)) < 0 || !s->drive->opened) {
+-        av_log(ctx, AV_LOG_ERROR, "Could not open disk in drive %s.\n", ctx->url);
+-        return AVERROR(EINVAL);
+-    }
+-
++    if (err) { av_log(ctx, AV_LOG_VERBOSE, "%s\n", err); free(err); }
++    if (!s->drive) { av_log(ctx, AV_LOG_ERROR, "Could not open CD %s\n", ctx->url); return ret; }
++    if (cdio_cddap_open(s->drive) < 0 || !s->drive->opened)
++        goto fail;
++    if (s->drive->tracks < 1 || s->drive->tracks > 99)
++        goto fail;
++
++    /* Navigation identity only: this does not verify audio content. */
++    hash = (hash ^ s->drive->tracks) * UINT64_C(1099511628211);
++    for (i = 0; i <= s->drive->tracks; i++) {
++        uint32_t sector = s->drive->disc_toc[i].dwStartSector;
++        hash = (hash ^ s->drive->disc_toc[i].bTrack) * UINT64_C(1099511628211);
++        for (byte = 0; byte < 4; byte++)
++            hash = (hash ^ ((sector >> (byte * 8)) & 255)) * UINT64_C(1099511628211);
++    }
++    snprintf(fingerprint, sizeof(fingerprint), "%016" PRIX64, hash);
++    if (s->toc && av_strcasecmp(s->toc, fingerprint)) {
++        av_log(ctx, AV_LOG_ERROR, "CD layout changed; reopen the disc\n");
++        ret = AVERROR_INVALIDDATA;
++        goto fail;
++    }
++    if (s->track) {
++        if (!cdio_cddap_track_audiop(s->drive, s->track))
++            goto fail;
++        s->first_sector = cdio_cddap_track_firstsector(s->drive, s->track);
++        s->last_sector = cdio_cddap_track_lastsector(s->drive, s->track);
++        av_dict_set(&st->metadata, "pre_emphasis",
++                    cdio_get_track_preemphasis(s->drive->p_cdio, s->track) == CDIO_TRACK_FLAG_TRUE ? "1" : "0", 0);
++    } else {
++        s->first_sector = s->drive->audio_first_sector;
++        s->last_sector = s->drive->audio_last_sector;
++    }
++    if (s->first_sector < 0 || s->last_sector < s->first_sector)
++        goto fail;
+     cdio_cddap_verbose_set(s->drive, CDDA_MESSAGE_LOGIT, CDDA_MESSAGE_LOGIT);
+-    if (s->speed)
+-        cdio_cddap_speed_set(s->drive, s->speed);
+-
++    if (s->speed) cdio_cddap_speed_set(s->drive, s->speed);
+     s->paranoia = cdio_paranoia_init(s->drive);
+-    if (!s->paranoia) {
+-        av_log(ctx, AV_LOG_ERROR, "Could not init paranoia.\n");
+-        return AVERROR(EINVAL);
+-    }
++    if (!s->paranoia) goto fail;
+     cdio_paranoia_modeset(s->paranoia, s->paranoia_mode);
+-
+-    st->codecpar->codec_type      = AVMEDIA_TYPE_AUDIO;
+-    if (s->drive->bigendianp)
+-        st->codecpar->codec_id    = AV_CODEC_ID_PCM_S16BE;
+-    else
+-        st->codecpar->codec_id    = AV_CODEC_ID_PCM_S16LE;
+-    st->codecpar->sample_rate     = 44100;
+-    st->codecpar->ch_layout       = (AVChannelLayout)AV_CHANNEL_LAYOUT_STEREO;
+-    if (s->drive->audio_last_sector != CDIO_INVALID_LSN &&
+-        s->drive->audio_first_sector != CDIO_INVALID_LSN)
+-        st->duration           = s->drive->audio_last_sector - s->drive->audio_first_sector;
+-    else if (s->drive->tracks)
+-        st->duration = s->drive->disc_toc[s->drive->tracks].dwStartSector;
+-    avpriv_set_pts_info(st, 64, CDIO_CD_FRAMESIZE_RAW,
+-                        2 * st->codecpar->ch_layout.nb_channels * st->codecpar->sample_rate);
+-
++    if (cdio_paranoia_seek(s->paranoia, s->first_sector, SEEK_SET) < 0)
++        goto fail;
++    s->current_sector = s->first_sector;
++
++    st->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
++    st->codecpar->codec_id = s->drive->bigendianp ? AV_CODEC_ID_PCM_S16BE : AV_CODEC_ID_PCM_S16LE;
++    st->codecpar->sample_rate = 44100;
++    st->codecpar->ch_layout = (AVChannelLayout)AV_CHANNEL_LAYOUT_STEREO;
++    avpriv_set_pts_info(st, 64, 1, 75);
++    st->start_time = 0;
++    st->duration = (int64_t)s->last_sector - s->first_sector + 1;
+     for (i = 0; i < s->drive->tracks; i++) {
++        int track = s->drive->disc_toc[i].bTrack;
++        int64_t start, end;
+         char title[16];
+-        snprintf(title, sizeof(title), "track %02d", s->drive->disc_toc[i].bTrack);
+-        avpriv_new_chapter(ctx, i, st->time_base, s->drive->disc_toc[i].dwStartSector,
+-                       s->drive->disc_toc[i+1].dwStartSector, title);
+-    }
+-
+-    s->last_sector = cdio_cddap_disc_lastsector(s->drive);
+-
+-    return 0;
++        if ((s->track && s->track != track) || !cdio_cddap_track_audiop(s->drive, track)) continue;
++        start = cdio_cddap_track_firstsector(s->drive, track) - s->first_sector;
++        end = cdio_cddap_track_lastsector(s->drive, track) - s->first_sector + 1;
++        snprintf(title, sizeof(title), "track %02d", track);
++        if (!avpriv_new_chapter(ctx, i, st->time_base, start, end, title)) { ret = AVERROR(ENOMEM); goto fail; }
++    }
++    return 0;
++fail:
++    if (s->paranoia) { cdio_paranoia_free(s->paranoia); s->paranoia = NULL; }
++    cdio_cddap_close(s->drive); s->drive = NULL;
++    return ret;
+ }
+ 
+ static int read_packet(AVFormatContext *ctx, AVPacket *pkt)
+@@ -119,6 +143,7 @@
+     uint16_t *buf;
+     char *err = NULL;
+ 
++    if (s->current_sector > s->last_sector) return AVERROR_EOF;
+     buf = cdio_paranoia_read(s->paranoia, NULL);
+     if (!buf)
+         return AVERROR_EOF;
+@@ -137,14 +162,16 @@
+     if ((ret = av_new_packet(pkt, CDIO_CD_FRAMESIZE_RAW)) < 0)
+         return ret;
+     memcpy(pkt->data, buf, CDIO_CD_FRAMESIZE_RAW);
++    pkt->pts = pkt->dts = s->current_sector++ - s->first_sector;
++    pkt->duration = 1;
+     return 0;
+ }
+ 
+ static av_cold int read_close(AVFormatContext *ctx)
+ {
+     CDIOContext *s = ctx->priv_data;
+-    cdio_paranoia_free(s->paranoia);
+-    cdio_cddap_close(s->drive);
++    if (s->paranoia) cdio_paranoia_free(s->paranoia);
++    if (s->drive) cdio_cddap_close(s->drive);
+     return 0;
+ }
+ 
+@@ -154,7 +181,11 @@
+     CDIOContext *s = ctx->priv_data;
+     AVStream *st = ctx->streams[0];
+ 
+-    cdio_paranoia_seek(s->paranoia, timestamp, SEEK_SET);
++    if ((flags & AVSEEK_FLAG_BYTE) || timestamp < 0 || timestamp > st->duration)
++        return AVERROR(EINVAL);
++    s->current_sector = s->first_sector + timestamp;
++    if (timestamp < st->duration && cdio_paranoia_seek(s->paranoia, s->current_sector, SEEK_SET) < 0)
++        return AVERROR(EIO);
+     avpriv_update_cur_dts(ctx, st, timestamp);
+     return 0;
+ }
+@@ -162,6 +193,8 @@
+ #define OFFSET(x) offsetof(CDIOContext, x)
+ #define DEC AV_OPT_FLAG_DECODING_PARAM
+ static const AVOption options[] = {
++    { "cd_track", "select one audio track (0=disc)", OFFSET(track), AV_OPT_TYPE_INT, { .i64 = 0 }, 0, 99, DEC },
++    { "cd_toc", "expected CD navigation identity", OFFSET(toc), AV_OPT_TYPE_STRING, { .str = NULL }, 0, 0, DEC },
+     { "speed",              "set drive reading speed", OFFSET(speed),         AV_OPT_TYPE_INT,   { .i64 = 0 }, 0,       INT_MAX, DEC },
+     { "paranoia_mode",      "set error recovery mode", OFFSET(paranoia_mode), AV_OPT_TYPE_FLAGS, { .i64 = PARANOIA_MODE_DISABLE }, INT_MIN, INT_MAX, DEC, .unit = "paranoia_mode" },
+         { "disable",        "apply no fixups",                      0,    AV_OPT_TYPE_CONST, { .i64 = PARANOIA_MODE_DISABLE },   0, 0, DEC, .unit = "paranoia_mode" },

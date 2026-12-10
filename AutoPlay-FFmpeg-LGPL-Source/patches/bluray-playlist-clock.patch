@@ -1,0 +1,267 @@
+diff --git a/libavformat/bluray.c b/libavformat/bluray.c
+--- a/libavformat/bluray.c
++++ b/libavformat/bluray.c
+@@ -26,6 +26,10 @@
+ #include "libavutil/error.h"
+ #include "libavformat/url.h"
+ #include "libavutil/opt.h"
++#include "libavutil/mem.h"
++#include "libavutil/mathematics.h"
++#include "avio_internal.h"
++#include "bluray_internal.h"
+ 
+ #define BLURAY_PROTO_PREFIX     "bluray:"
+ #define MIN_PLAYLIST_LENGTH     180     /* 3 min */
+@@ -34,6 +38,10 @@
+     const AVClass *class;
+ 
+     BLURAY *bd;
++    BLURAY_TITLE_INFO *title;
++    uint64_t *clip_end;
++    int logged_clip;
++    int at_end;
+ 
+     int playlist;
+     int angle;
+@@ -104,6 +112,8 @@
+ static int bluray_close(URLContext *h)
+ {
+     BlurayContext *bd = h->priv_data;
++    bd_free_title_info(bd->title);
++    av_freep(&bd->clip_end);
+     if (bd->bd) {
+         bd_close(bd->bd);
+     }
+@@ -173,6 +183,18 @@
+         return AVERROR(EIO);
+     }
+ 
++    bd->logged_clip = -1;
++    bd->title = bd_get_playlist_info(bd->bd, bd->playlist, bd->angle);
++    if (!bd->title || !bd->title->clip_count || bd->title->clip_count > 10000)
++        return AVERROR_INVALIDDATA;
++    bd->clip_end = av_calloc(bd->title->clip_count, sizeof(*bd->clip_end));
++    if (!bd->clip_end)
++        return AVERROR(ENOMEM);
++    for (unsigned i = 0; i < bd->title->clip_count; i++)
++        bd->clip_end[i] = (i ? bd->clip_end[i-1] : 0) + (uint64_t)bd->title->clips[i].pkt_count * 192;
++    if (bd->clip_end[bd->title->clip_count-1] != bd_get_title_size(bd->bd))
++        return AVERROR_INVALIDDATA;
++
+     /* select angle */
+     if (bd->angle >= 0) {
+         bd_select_angle(bd->bd, bd->angle);
+@@ -195,6 +217,7 @@
+         return AVERROR(EFAULT);
+     }
+ 
++    if (bd->at_end) return AVERROR_EOF;
+     len = bd_read(bd->bd, buf, size);
+ 
+     return len == 0 ? AVERROR_EOF : len;
+@@ -209,19 +232,126 @@
+     }
+ 
+     switch (whence) {
++    case SEEK_CUR:
++        pos += bd->at_end ? bd_get_title_size(bd->bd) : bd_tell(bd->bd);
++        break;
++    case SEEK_END:
++        pos += bd_get_title_size(bd->bd);
++        break;
+     case SEEK_SET:
+-    case SEEK_CUR:
+-    case SEEK_END:
+-        return bd_seek(bd->bd, pos);
++        break;
+ 
+     case AVSEEK_SIZE:
+         return bd_get_title_size(bd->bd);
+     }
+ 
+-    av_log(h, AV_LOG_ERROR, "Unsupported whence operation %d\n", whence);
+-    return AVERROR(EINVAL);
+-}
+-
++    if (whence != SEEK_SET && whence != SEEK_CUR && whence != SEEK_END)
++        return AVERROR(EINVAL);
++    if (pos < 0 || (uint64_t)pos > bd_get_title_size(bd->bd))
++        return AVERROR(EINVAL);
++    bd->at_end = (uint64_t)pos == bd_get_title_size(bd->bd);
++    if (bd->at_end) return pos;
++    /* libbluray seeks to an access unit, but AVIO requires the exact requested byte.
++       Drain the small access-unit prefix or later packet positions become incorrect. */
++    {
++        uint8_t discard[8192];
++        int64_t actual = bd_seek(bd->bd, pos);
++        if (actual < 0 || actual > pos) return AVERROR(EIO);
++        while (actual < pos) {
++            int count;
++            if (ff_check_interrupt(&h->interrupt_callback)) return AVERROR_EXIT;
++            count = bd_read(bd->bd, discard, FFMIN(sizeof(discard), pos - actual));
++            if (count <= 0) return AVERROR(EIO);
++            actual += count;
++        }
++    }
++    return pos;
++}
++
++
++
++static BlurayContext *bluray_context(AVIOContext *pb)
++{
++    URLContext *url = pb ? ffio_geturlcontext(pb) : NULL;
++    if (!url || strcmp(url->prot->name, "bluray"))
++        return NULL;
++    return url->priv_data;
++}
++
++static int64_t bluray_read_seek(void *opaque, int stream_index, int64_t timestamp, int flags)
++{
++    URLContext *url = opaque;
++    BlurayContext *bd = url->priv_data;
++    int64_t position;
++    if (stream_index != -1 || !bd || !bd->title) return AVERROR(ENOSYS);
++    bd->at_end = 0;
++    position = bd_seek_time(bd->bd, av_rescale(timestamp, 90000, AV_TIME_BASE));
++    return position < 0 ? AVERROR(EIO) : 0;
++}
++
++int ff_bluray_seek_time(AVFormatContext *s, int stream_index, int64_t timestamp)
++{
++    BlurayContext *bd = bluray_context(s->pb);
++    uint64_t target;
++    int result;
++    if (!bd || !bd->title) return AVERROR(ENOSYS);
++    if (stream_index < 0 || (unsigned)stream_index >= s->nb_streams) return AVERROR(EINVAL);
++    timestamp = av_rescale_q(timestamp, s->streams[stream_index]->time_base, (AVRational){1,90000});
++    target = av_clip64(timestamp, 0, bd->title->duration ? bd->title->duration - 1 : 0);
++    /* Use the disc's CLPI access units instead of the generic TS 'all frames are key' estimate. */
++    result = avio_seek_time(s->pb, -1, av_rescale(target, AV_TIME_BASE, 90000), 0);
++    if (result >= 0) { s->pb->eof_reached = 0; s->pb->error = 0; }
++    return result;
++}
++
++void ff_bluray_read_timing(AVFormatContext *s)
++{
++    BlurayContext *bd = bluray_context(s->pb);
++    if (!bd || !bd->title)
++        return;
++    s->start_time = 0;
++    s->duration = av_rescale(bd->title->duration, AV_TIME_BASE, 90000);
++    /* The authored range is exact; tail PCRs belong to the last source clip. */
++    s->skip_estimate_duration_from_pts = 1;
++    s->duration_estimation_method = AVFMT_DURATION_FROM_STREAM;
++}
++
++void ff_bluray_packet_timing(AVFormatContext *s, AVPacket *pkt)
++{
++    BlurayContext *bd = bluray_context(s->pb);
++    unsigned left, right;
++    const BLURAY_CLIP_INFO *clip;
++    AVStream *stream;
++    int64_t origin, offset;
++    const int64_t mask = (INT64_C(1) << 33) - 1;
++    const int64_t half = INT64_C(1) << 32;
++    if (!bd || !bd->title || pkt->pos < 0)
++        return;
++    left = 0; right = bd->title->clip_count;
++    while (left < right) {
++        unsigned middle = left + (right - left) / 2;
++        if ((uint64_t)pkt->pos >= bd->clip_end[middle]) left = middle + 1;
++        else right = middle;
++    }
++    if (left >= bd->title->clip_count)
++        return;
++    clip = &bd->title->clips[left];
++    if (bd->logged_clip != (int)left) {
++        av_log(s, AV_LOG_DEBUG, "Blu-ray clip %u pos=%"PRId64" pts=%"PRId64" dts=%"PRId64" origin=%"PRIu64" timeline=%"PRIu64" end=%"PRIu64"\n",
++               left, pkt->pos, pkt->pts, pkt->dts, clip->in_time, clip->start_time, bd->clip_end[left]);
++        bd->logged_clip = left;
++    }
++    origin = clip->in_time & mask;
++    offset = clip->start_time;
++    /* Byte position identifies repeated clips too; demux read-ahead must not select the next clip. */
++    if (pkt->pts != AV_NOPTS_VALUE)
++        pkt->pts = offset + ((pkt->pts - origin + half) & mask) - half;
++    if (pkt->dts != AV_NOPTS_VALUE)
++        pkt->dts = offset + ((pkt->dts - origin + half) & mask) - half;
++    stream = s->streams[pkt->stream_index];
++    stream->start_time = 0;
++    stream->duration = av_rescale_q(bd->title->duration, (AVRational){1, 90000}, stream->time_base);
++}
+ 
+ const URLProtocol ff_bluray_protocol = {
+     .name            = "bluray",
+@@ -229,6 +359,7 @@
+     .url_open        = bluray_open,
+     .url_read        = bluray_read,
+     .url_seek        = bluray_seek,
++    .url_read_seek   = bluray_read_seek,
+     .priv_data_size  = sizeof(BlurayContext),
+     .priv_data_class = &bluray_context_class,
+ };
+diff --git a/libavformat/mpegts.c b/libavformat/mpegts.c
+--- a/libavformat/mpegts.c
++++ b/libavformat/mpegts.c
+@@ -20,6 +20,9 @@
+  */
+ 
+ #include "config_components.h"
++#if CONFIG_BLURAY_PROTOCOL
++#include "bluray_internal.h"
++#endif
+ 
+ #include "libavutil/attributes_internal.h"
+ #include "libavutil/buffer.h"
+@@ -3643,6 +3646,9 @@
+     }
+ 
+     seek_back(s, pb, pos);
++#if CONFIG_BLURAY_PROTOCOL
++    ff_bluray_read_timing(s);
++#endif
+     return 0;
+ }
+ 
+@@ -3722,7 +3728,19 @@
+ 
+     if (!ret && pkt->size < 0)
+         ret = AVERROR_INVALIDDATA;
++#if CONFIG_BLURAY_PROTOCOL
++    if (!ret) ff_bluray_packet_timing(s, pkt);
++#endif
+     return ret;
++}
++
++static int mpegts_read_seek(AVFormatContext *s, int stream_index, int64_t timestamp, int flags)
++{
++#if CONFIG_BLURAY_PROTOCOL
++    return ff_bluray_seek_time(s, stream_index, timestamp);
++#else
++    return AVERROR(ENOSYS);
++#endif
+ }
+ 
+ static void mpegts_free(MpegTSContext *ts)
+@@ -3883,6 +3901,7 @@
+     .read_probe     = mpegts_probe,
+     .read_header    = mpegts_read_header,
+     .read_packet    = mpegts_read_packet,
++    .read_seek      = mpegts_read_seek,
+     .read_close     = mpegts_read_close,
+     .read_timestamp = mpegts_get_dts,
+     .flags_internal  = FF_INFMT_FLAG_PREFER_CODEC_FRAMERATE,
+diff --git a/libavformat/bluray_internal.h b/libavformat/bluray_internal.h
+new file mode 100644
+--- /dev/null
++++ b/libavformat/bluray_internal.h
+@@ -0,0 +1,8 @@
++/* Internal timeline mapping for the local Blu-ray protocol. */
++#ifndef AVFORMAT_BLURAY_INTERNAL_H
++#define AVFORMAT_BLURAY_INTERNAL_H
++#include "avformat.h"
++int ff_bluray_seek_time(AVFormatContext *s, int stream_index, int64_t timestamp);
++void ff_bluray_read_timing(AVFormatContext *s);
++void ff_bluray_packet_timing(AVFormatContext *s, AVPacket *pkt);
++#endif

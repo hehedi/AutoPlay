@@ -1,0 +1,40 @@
+diff --git a/libavformat/hls.c b/libavformat/hls.c
+index 0e1a1ba..d91b799 100644
+--- a/libavformat/hls.c
++++ b/libavformat/hls.c
+@@ -2513,7 +2513,21 @@ static int hls_read_header(AVFormatContext *s)
+         if ((ret = ff_copy_whiteblacklists(pls->ctx, s)) < 0)
+             return ret;
+ 
+-        av_dict_copy(&options, c->seg_format_opts, 0);
++        int sample_encrypted_ts = seg && seg->key_type == KEY_SAMPLE_AES &&
++                                  !strcmp(in_fmt->name, "mpegts");
++
++        ret = av_dict_copy(&options, c->seg_format_opts, 0);
++        if (ret >= 0 && sample_encrypted_ts) {
++            /* SAMPLE-AES decrypts complete PES samples in the parent HLS
++             * demuxer. Parsing ciphertext first can change their boundaries. */
++            ret = av_dict_set(&options, "fflags", "+noparse+nofillin", AV_DICT_APPEND);
++        }
++        if (ret < 0) {
++            av_dict_free(&options);
++            avformat_free_context(pls->ctx);
++            pls->ctx = NULL;
++            return ret;
++        }
+ 
+         ret = avformat_open_input(&pls->ctx, pls->segments[0]->url, in_fmt, &options);
+         av_dict_free(&options);
+@@ -2536,7 +2550,11 @@ static int hls_read_header(AVFormatContext *s)
+          * but for other streams we can rely on our user calling avformat_find_stream_info()
+          * on us if they want to.
+          */
+-        if (pls->is_id3_timestamped || (pls->n_renditions > 0 && pls->renditions[0]->type == AVMEDIA_TYPE_AUDIO)) {
++        /* Probe MPEG-TS SAMPLE-AES only after the parent has decrypted its
++         * packets. Probing the child first can consume an entire rendition
++         * segment before the shared A/V clock sees its first sample. */
++        if (!sample_encrypted_ts &&
++            (pls->is_id3_timestamped || (pls->n_renditions > 0 && pls->renditions[0]->type == AVMEDIA_TYPE_AUDIO))) {
+             seg = current_segment(pls);
+             if (seg && seg->key_type == KEY_SAMPLE_AES && pls->audio_setup_info.setup_data_length > 0 &&
+                 pls->ctx->nb_streams == 1)

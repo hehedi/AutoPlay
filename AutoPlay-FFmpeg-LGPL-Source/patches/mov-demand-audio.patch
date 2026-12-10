@@ -1,0 +1,207 @@
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -58,6 +58,9 @@
++#include "libavcodec/defs.h"
++#include "libavcodec/mpeg4audio.h"
+ #include "libavcodec/mpegaudiodecheader.h"
+ #include "libavcodec/mlp_parse.h"
+ #include "avformat.h"
++#include "avformat_internal.h"
+ #include "internal.h"
+ #include "avio_internal.h"
+ #include "demux.h"
+@@ -11514,6 +11517,8 @@
+         AVStream *avst = s->streams[i];
+         FFStream *const avsti = ffstream(avst);
+         MOVStreamContext *msc = avst->priv_data;
++        if (mov->ap_selected_audio && mov->ap_selected_audio != (unsigned)i + 1)
++            continue;
+         if (msc->pb && msc->current_sample < avsti->nb_index_entries) {
+             AVIndexEntry *current_sample = &avsti->index_entries[msc->current_sample];
+             int64_t dts = av_rescale(current_sample->timestamp, AV_TIME_BASE, msc->time_scale);
+@@ -11932,6 +11937,175 @@
+     }
+ 
+     return 0;
++}
++
++
++/* Optional static MOV audio demand extension. The normal path and the generic return_packet /
++ * Skip Samples handling remain shared. Reject before touching on unsupported
++ * inputs, and distinguish target index exhaustion from true demux EOF. */
++extern const FFInputFormat ff_mov_demuxer;
++uint32_t avformat_ap_mov_audio_demand_abi_version(void);
++int avformat_ap_mov_read_selected_audio(AVFormatContext *s,AVPacket *packet,unsigned audio_index);
++#ifdef AP_MOV_AUDIO_DIAGNOSTICS
++typedef struct APMovAudioState {
++    unsigned guards,packet_buffer,raw_buffer,parse_buffer;
++    int audio_sample,audio_count,video_sample,video_count;
++    int video_index,video_tts_index,video_tts_sample,video_stsc_index,video_stsc_sample;
++    int audio_probe,video_probe,audio_parse,video_parse,audio_parser,video_parser,audio_skip;
++    int64_t avio_tell;
++} APMovAudioState;
++int avformat_ap_mov_audio_state(AVFormatContext *s,unsigned audio_index,APMovAudioState *out);
++#endif
++uint32_t avformat_ap_mov_audio_demand_abi_version(void) { return UINT32_C(0x00010000); }
++static int ap_mov_progressive_h264_8bit(const AVCodecParameters *video)
++{
++    return video->codec_id == AV_CODEC_ID_H264 && video->format == AV_PIX_FMT_YUV420P &&
++           video->field_order == AV_FIELD_PROGRESSIVE &&
++           (video->profile == AV_PROFILE_H264_BASELINE ||
++            video->profile == AV_PROFILE_H264_CONSTRAINED_BASELINE ||
++            video->profile == AV_PROFILE_H264_MAIN || video->profile == AV_PROFILE_H264_HIGH);
++}
++
++static int ap_mov_h264_8bit_aac_lc(const AVCodecParameters *audio)
++{
++    MPEG4AudioConfig config = { 0 };
++    /* The catalogue may run out of probe packets before decoding audio.
++     * Its frozen ASC can establish LC without feeding a decoder or a parser. */
++    if (audio->codec_id != AV_CODEC_ID_AAC || audio->sample_rate != 48000 ||
++        audio->ch_layout.order != AV_CHANNEL_ORDER_NATIVE || audio->ch_layout.nb_channels != 2 ||
++        audio->ch_layout.u.mask != AV_CH_LAYOUT_STEREO ||
++        (audio->profile != AV_PROFILE_AAC_LOW && audio->profile != AV_PROFILE_UNKNOWN) ||
++        (audio->format != AV_SAMPLE_FMT_FLTP && audio->format != AV_SAMPLE_FMT_NONE) ||
++        !audio->extradata || audio->extradata_size < 2 || audio->extradata_size > 1024)
++        return 0;
++    return avpriv_mpeg4audio_get_config2(&config, audio->extradata, audio->extradata_size, 1, NULL) >= 0 &&
++           config.object_type == AOT_AAC_LC && config.sample_rate == 48000 &&
++           config.chan_config == 2 && config.channels == 2 && config.sbr <= 0 && config.ps <= 0 &&
++           (config.ext_object_type != AOT_SBR || config.sbr == 0);
++}
++
++static unsigned ap_mov_audio_guards(AVFormatContext *s,unsigned audio_index)
++{
++    unsigned bad = 0;
++    if (!s || s->iformat != &ff_mov_demuxer.p)
++        return 1;
++    MOVContext *mov = s->priv_data;
++    if (!s->pb || !(s->pb->seekable & AVIO_SEEKABLE_NORMAL) ||
++        s->ctx_flags & AVFMTCTX_NOHEADER || s->pb->pos <= 0 || s->use_wallclock_as_timestamps ||
++        (s->flags & (AVFMT_FLAG_GENPTS | AVFMT_FLAG_DISCARD_CORRUPT)))
++        bad |= 2;
++    if (!mov->isom || !mov->found_moov || !mov->found_mdat || mov->trex_count ||
++        mov->fragment.found_tfhd || mov->frag_index.nb_items || mov->next_root_atom ||
++        mov->aax_mode || mov->dv_demux || mov->nb_heif_item || mov->ap_selected_audio)
++        bad |= 4;
++    if (s->nb_streams != 2 || audio_index >= s->nb_streams)
++        return bad | 8;
++    const int video_8bit = ap_mov_progressive_h264_8bit(s->streams[audio_index ^ 1u]->codecpar);
++    for (unsigned i = 0; i < s->nb_streams; ++i) {
++        AVStream *st = s->streams[i];
++        FFStream *sti = ffstream(st);
++        MOVStreamContext *sc = st->priv_data;
++        const int is_audio = i == audio_index;
++        const int video_high10 = !is_audio && st->codecpar->codec_id == AV_CODEC_ID_H264 &&
++            st->codecpar->format == AV_PIX_FMT_YUV420P10LE &&
++            (st->codecpar->profile == AV_PROFILE_H264_HIGH_10 ||
++             st->codecpar->profile == AV_PROFILE_H264_HIGH_10_INTRA);
++        const int peer_headers = !is_audio && (video_high10 || video_8bit);
++        if (st->codecpar->codec_type != (is_audio ? AVMEDIA_TYPE_AUDIO : AVMEDIA_TYPE_VIDEO) ||
++            (is_audio ? st->codecpar->codec_id != AV_CODEC_ID_AAC :
++             st->codecpar->codec_id != AV_CODEC_ID_HEVC && !peer_headers))
++            bad |= 8;
++        if (!sc || sc->pb != s->pb || (unsigned)sc->ffindex != i || st->discard != AVDISCARD_DEFAULT ||
++            st->disposition & AV_DISPOSITION_ATTACHED_PIC || sc->iamf || sc->stsd_count != 1 ||
++            sc->cenc.default_encrypted_sample || sc->cenc.encryption_index)
++            bad |= 16;
++        if (!sc || !sti->index_entries || sti->nb_index_entries <= 0 || st->nb_frames <= 0 ||
++            sti->nb_index_entries != st->nb_frames || sc->current_sample < 0 || sc->current_sample > sti->nb_index_entries)
++            bad |= 32;
++        /* MOV keeps a H.264 header parser for field order. A selected AAC read
++         * never feeds the peer parser; ordinary video reads still use it.
++         * The shared packet/parse queues must already have drained. */
++        if (sti->request_probe > 0 || (is_audio && sti->skip_to_keyframe) ||
++            (sti->need_parsing && !(peer_headers && sti->need_parsing == AVSTREAM_PARSE_HEADERS)))
++            bad |= 64;
++    }
++    const AVCodecParameters *audio = s->streams[audio_index]->codecpar;
++    if (audio->sample_rate != 48000 || (video_8bit && !ap_mov_h264_8bit_aac_lc(audio)))
++        bad |= 8;
++    return bad;
++}
++
++#ifdef AP_MOV_AUDIO_DIAGNOSTICS
++int avformat_ap_mov_audio_state(AVFormatContext *s,unsigned audio_index,APMovAudioState *out)
++{
++    if (!s || !out || audio_index >= s->nb_streams || s->nb_streams != 2 ||
++        s->iformat != &ff_mov_demuxer.p || !s->pb)
++        return AVERROR(EINVAL);
++    FormatContextInternal *fci = ff_fc_internal(s);
++    APMovAudioState value = { .guards = ap_mov_audio_guards(s,audio_index), .avio_tell = avio_tell(s->pb) };
++    for (PacketListEntry *n = fci->fc.packet_buffer.head; n; n = n->next)
++        ++value.packet_buffer;
++    for (PacketListEntry *n = fci->raw_packet_buffer.head; n; n = n->next)
++        ++value.raw_buffer;
++    for (PacketListEntry *n = fci->parse_queue.head; n; n = n->next)
++        ++value.parse_buffer;
++    AVStream *audio = s->streams[audio_index], *video = s->streams[audio_index ^ 1u];
++    MOVStreamContext *a = audio->priv_data, *v = video->priv_data;
++    value.audio_sample = a->current_sample;
++    value.audio_count = ffstream(audio)->nb_index_entries;
++    value.video_sample = v->current_sample;
++    value.video_count = ffstream(video)->nb_index_entries;
++    value.video_index = v->current_index;
++    value.video_tts_index = v->tts_index;
++    value.video_tts_sample = v->tts_sample;
++    value.video_stsc_index = v->stsc_index;
++    value.video_stsc_sample = v->stsc_sample;
++    value.audio_probe=ffstream(audio)->request_probe;value.video_probe=ffstream(video)->request_probe;
++    value.audio_parse=ffstream(audio)->need_parsing;value.video_parse=ffstream(video)->need_parsing;
++    value.audio_parser=ffstream(audio)->parser!=NULL;value.video_parser=ffstream(video)->parser!=NULL;
++    value.audio_skip=ffstream(audio)->skip_to_keyframe;
++    *out = value;
++    return 0;
++}
++#endif
++
++int avformat_ap_mov_read_selected_audio(AVFormatContext *s,AVPacket *packet,unsigned audio_index)
++{
++    if (!packet)
++        return AVERROR(EINVAL);
++    if (!s || s->iformat != &ff_mov_demuxer.p || audio_index >= s->nb_streams)
++        return 3;
++    FormatContextInternal *fci = ff_fc_internal(s);
++    if (fci->fc.packet_buffer.head || fci->raw_packet_buffer.head || fci->parse_queue.head)
++        return 2;
++    if (ap_mov_audio_guards(s,audio_index))
++        return 3;
++    AVStream *st = s->streams[audio_index];
++    MOVStreamContext *audio = st->priv_data;
++    if (audio->current_sample == ffstream(st)->nb_index_entries)
++        return 1; /* selected index exhausted; not AVERROR_EOF */
++    const AVIndexEntry *entry = &ffstream(st)->index_entries[audio->current_sample];
++    if (entry->pos <= 0 || entry->size <= 0 || entry->pos > INT64_MAX - entry->size ||
++        entry->timestamp == AV_NOPTS_VALUE)
++        return AVERROR_INVALIDDATA;
++    MOVContext *mov = s->priv_data;
++    AVIOContext *pb = s->pb;
++    const int direct = pb->direct;
++    const int64_t buffered_start = pb->pos - (pb->buf_end - pb->buffer);
++    /* Reuse an already-buffered exact payload; otherwise ask AVIO for direct
++     * reads in this one selected call so read-ahead does not consume video
++     * payload. The ordinary reader always sees its original direct setting. */
++    if (entry->pos < buffered_start || entry->pos + entry->size > pb->pos)
++        pb->direct = 1;
++    mov->ap_selected_audio = audio_index + 1;
++    int ret = av_read_frame(s,packet);
++    mov->ap_selected_audio = 0;
++    pb->direct = direct;
++    if (ret >= 0 && packet->stream_index != (int)audio_index) {
++        av_packet_unref(packet);
++        return AVERROR_INVALIDDATA;
++    }
++    return ret;
+ }
+ 
+ static int mov_seek_fragment(AVFormatContext *s, AVStream *st, int64_t timestamp)
+--- a/libavformat/isom.h
++++ b/libavformat/isom.h
+@@ -391,6 +391,7 @@
+     int interleaved_read;
+     AVDictionary* decryption_keys;
+     unsigned heif_icc_profile_items;
++    unsigned ap_selected_audio; /* one call, stream index plus one */
+ } MOVContext;
+ 
+ int ff_mp4_read_descr_len(AVIOContext *pb);

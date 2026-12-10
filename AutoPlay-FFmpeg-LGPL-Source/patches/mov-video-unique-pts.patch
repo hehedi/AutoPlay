@@ -1,0 +1,100 @@
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -12405,24 +12405,27 @@
+ };
+ 
+ #define AP_MOV_VIDEO_PTS_MAX 240
++#define AP_MOV_VIDEO_PTS_UNIQUE_MAX (1024 * 1024)
+ 
+ int avformat_ap_mov_video_packet_pts(const AVFormatContext *s, unsigned stream_index,
+                                      int64_t file_size, int64_t *pts, unsigned capacity,
+                                      unsigned *count, AVRational *time_base);
+-
+-/* First selected-stream packets in demux order, irrespective of the current
+- * cursor. The caller must already have proved a fixed, complete, non-fragmented
+- * MOV input and have its length. No I/O, allocations, seek, parser invocation
+- * or packet dequeue here. A nonzero result leaves all outputs untouched. */
+-int avformat_ap_mov_video_packet_pts(const AVFormatContext *s, unsigned stream_index,
+-                                     int64_t file_size, int64_t *pts, unsigned capacity,
+-                                     unsigned *count, AVRational *time_base)
++int avformat_ap_mov_video_packet_pts_unique(const AVFormatContext *s, unsigned stream_index,
++                                            int64_t file_size, int64_t target_pts);
++
++/* Enumerate edited timestamps under the same static-input proof for both queries.
++ * The complete query deliberately bounds its work on the resident index. */
++static int ap_mov_visit_video_pts(const AVFormatContext *s, unsigned stream_index,
++                                  int64_t file_size, int64_t *pts, unsigned capacity,
++                                  unsigned *count, AVRational *time_base,
++                                  const int64_t *target)
+ {
+     int64_t samples[AP_MOV_VIDEO_PTS_MAX];
+     int tts_index = 0;
+     unsigned tts_sample = 0;
+-
+-    if (!s || !pts || !count || !time_base || !capacity || capacity > AP_MOV_VIDEO_PTS_MAX ||
++    int matches = 0;
++
++    if (!s || (!target && (!pts || !count || !time_base || !capacity || capacity > AP_MOV_VIDEO_PTS_MAX)) ||
+         file_size <= 0 || stream_index >= s->nb_streams)
+         return AVERROR(EINVAL);
+     if (s->iformat != &ff_mov_demuxer.p || !s->pb || !(s->pb->seekable & AVIO_SEEKABLE_NORMAL) ||
+@@ -12465,7 +12468,9 @@
+         !sti->index_entries || (sc->ctts_count && (!sc->tts_data || sc->tts_count <= 0)))
+         return AVERROR(ENOSYS);
+ 
+-    unsigned n = FFMIN(capacity, (unsigned)sti->nb_index_entries);
++    if (target && sti->nb_index_entries > AP_MOV_VIDEO_PTS_UNIQUE_MAX)
++        return AVERROR(ENOSYS);
++    unsigned n = target ? sti->nb_index_entries : FFMIN(capacity, (unsigned)sti->nb_index_entries);
+     for (unsigned i = 0; i < n; ++i) {
+         const AVIndexEntry *entry = &sti->index_entries[i];
+         if (entry->timestamp == AV_NOPTS_VALUE || entry->pos < 0 || entry->pos >= file_size ||
+@@ -12474,19 +12479,46 @@
+             return AVERROR(ENOSYS);
+         if (sc->ctts_count && (tts_index >= sc->tts_count || sc->tts_data[tts_index].count <= 0))
+             return AVERROR(ENOSYS);
+-        samples[i] = mov_packet_pts(sc, tts_index, entry->timestamp);
++        const int64_t pts_value = mov_packet_pts(sc, tts_index, entry->timestamp);
+         /* Reject sentinel and saturating/relative-placeholder timestamps. */
+-        if (samples[i] < -INT64_MAX / AV_TIME_BASE || samples[i] > INT64_MAX / AV_TIME_BASE)
++        if (pts_value < -INT64_MAX / AV_TIME_BASE || pts_value > INT64_MAX / AV_TIME_BASE)
+             return AVERROR(ENOSYS);
++        if (!target)
++            samples[i] = pts_value;
++        else if (pts_value == *target && matches < 2)
++            ++matches;
+         if (sc->ctts_count && ++tts_sample == sc->tts_data[tts_index].count) {
+             ++tts_index;
+             tts_sample = 0;
+         }
+     }
+ 
++    if (target) {
++        if (sc->ctts_count && (tts_index != sc->tts_count || tts_sample))
++            return AVERROR(ENOSYS);
++        return matches;
++    }
+     memcpy(pts, samples, n * sizeof(*pts));
+     *count = n;
+     *time_base = st->time_base;
+     return 0;
+ }
+ 
++/* First selected-stream packets in demux order, irrespective of the current
++ * cursor. This legacy query retains the same 240-packet and output contract. */
++int avformat_ap_mov_video_packet_pts(const AVFormatContext *s, unsigned stream_index,
++                                     int64_t file_size, int64_t *pts, unsigned capacity,
++                                     unsigned *count, AVRational *time_base)
++{
++    return ap_mov_visit_video_pts(s, stream_index, file_size, pts, capacity, count, time_base, NULL);
++}
++
++/* Return 0 (absent), 1 (unique), or 2 (ambiguous) for the actual edited-track
++ * PTS, or a negative error. No AVIO movement, packet reads, or allocations. */
++int avformat_ap_mov_video_packet_pts_unique(const AVFormatContext *s, unsigned stream_index,
++                                            int64_t file_size, int64_t target_pts)
++{
++    if (target_pts == AV_NOPTS_VALUE)
++        return AVERROR(EINVAL);
++    return ap_mov_visit_video_pts(s, stream_index, file_size, NULL, 0, NULL, NULL, &target_pts);
++}

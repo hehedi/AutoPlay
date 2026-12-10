@@ -1,0 +1,87 @@
+diff --git a/libavformat/isom.h b/libavformat/isom.h
+--- a/libavformat/isom.h
++++ b/libavformat/isom.h
+@@ -288,6 +288,7 @@
+ 
+     struct IAMFDemuxContext *iamf;
+     int iamf_stream_offset;
++    int ap_fragment_tfdt_clock; ///< 1 for a pure tfdt clock, -1 for other track layouts
+ } MOVStreamContext;
+ 
+ typedef struct HEIFItemRef {
+@@ -326,6 +327,7 @@
+     const AVClass *class; ///< class for private options
+     AVFormatContext *fc;
+     int time_scale;
++    int ap_hls_tfdt_pts;
+     int64_t duration;     ///< duration of the longest track
+     int found_moov;       ///< 'moov' atom has been found
+     int found_iloc;       ///< 'iloc' atom has been found
+diff --git a/libavformat/mov.c b/libavformat/mov.c
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -6042,9 +6042,21 @@
+     }
+ 
+     frag_stream_info = get_current_frag_stream_info(&c->frag_index);
++    if (c->ap_hls_tfdt_pts && entries && !sc->ap_fragment_tfdt_clock) {
++        /* Latch the clock before publishing any samples. A hybrid/static
++         * sample table or a track with edits has its own timestamp mapping. */
++        sc->ap_fragment_tfdt_clock = c->use_tfdt && !index_entry_pos &&
++            !sti->nb_index_entries && !sc->elst_count && !sc->time_offset &&
++            frag_stream_info && frag_stream_info->tfdt_dts != AV_NOPTS_VALUE ? 1 : -1;
++    }
++    if (entries && sc->ap_fragment_tfdt_clock == 1 &&
++        (!frag_stream_info || frag_stream_info->tfdt_dts == AV_NOPTS_VALUE))
++        return AVERROR_INVALIDDATA;
+     if (frag_stream_info) {
+         if (frag_stream_info->next_trun_dts != AV_NOPTS_VALUE) {
+             dts = frag_stream_info->next_trun_dts - sc->time_offset;
++        } else if (sc->ap_fragment_tfdt_clock == 1) {
++            dts = frag_stream_info->tfdt_dts;
+         } else if (frag_stream_info->first_tfra_pts != AV_NOPTS_VALUE &&
+             c->use_mfra_for == FF_MOV_FLAG_MFRA_PTS) {
+             pts = frag_stream_info->first_tfra_pts;
+@@ -11726,6 +11726,14 @@
+             ffstream(st)->last_discard_sample  = total;
+     }
+ 
++    if (sc->ap_fragment_tfdt_clock == 1) {
++        /* The index stays on the tfdt decode clock. Keep composition there
++         * and move only the exported decode clock earlier for B frames. */
++        if (sc->ctts_count && sc->tts_index < sc->tts_count)
++            pkt->pts = av_sat_add64(sample->timestamp, sc->tts_data[sc->tts_index].offset);
++        pkt->dts = av_sat_sub64(sample->timestamp, sc->dts_shift);
++    }
++
+     if (sc->tts_data && sc->tts_index < sc->tts_count) {
+         /* update tts context */
+         sc->tts_sample++;
+@@ -12174,6 +12190,8 @@
+         FLAGS, .unit = "use_mfra_for" },
+     {"pts", "pts", 0, AV_OPT_TYPE_CONST, {.i64 = FF_MOV_FLAG_MFRA_PTS}, 0, 0,
+         FLAGS, .unit = "use_mfra_for" },
++    {"ap_hls_tfdt_pts", "keep unedited HLS composition on the tfdt clock",
++     OFFSET(ap_hls_tfdt_pts), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS},
+     {"use_tfdt", "use tfdt for fragment timestamps", OFFSET(use_tfdt), AV_OPT_TYPE_BOOL, {.i64 = 1},
+         0, 1, FLAGS},
+     { "export_all", "Export unrecognized metadata entries", OFFSET(export_all),
+diff --git a/libavformat/hls.c b/libavformat/hls.c
+--- a/libavformat/hls.c
++++ b/libavformat/hls.c
+@@ -2491,6 +2491,15 @@
+         }
+ 
+         seg = current_segment(pls);
++        if (seg && seg->init_section && strstr(in_fmt->name, "mov")) {
++            ret = av_dict_set(&options, "ap_hls_tfdt_pts", "1", 0);
++            if (ret < 0) {
++                av_dict_free(&options);
++                avformat_free_context(pls->ctx);
++                pls->ctx = NULL;
++                return ret;
++            }
++        }
+         if (seg && seg->key_type == KEY_SAMPLE_AES) {
+             if (strstr(in_fmt->name, "mov")) {
+                 char key[33];

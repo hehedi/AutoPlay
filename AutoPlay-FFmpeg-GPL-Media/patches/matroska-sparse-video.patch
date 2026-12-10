@@ -1,0 +1,132 @@
+diff --git a/libavformat/matroskadec.c b/libavformat/matroskadec.c
+--- a/libavformat/matroskadec.c
++++ b/libavformat/matroskadec.c
+@@ -425,6 +425,10 @@
+ 
+     /* File has a CUES element, but we defer parsing until it is needed. */
+     int cues_parsing_deferred;
++    /* AutoPlay's explicitly selected fixed-source AAC session only. */
++    uint64_t ap_sparse_video_number;
++    int64_t ap_sparse_length;
++    uint64_t ap_sparse_blocks, ap_sparse_bytes, ap_sparse_laced;
+ 
+     /* Level1 elements and whether they were read yet */
+     MatroskaLevel1Element level1_elems[64];
+@@ -1107,6 +1111,59 @@
+     return 0;
+ }
+ 
++/* The ordinary EBML parser has already checked the enclosing element bounds.
++ * Only skip a definitely unselected, unlaced video Block. All AAC, timestamps,
++ * BlockGroup side records, and ordinary fallback reads use the same parser. */
++static int ap_skip_video_block(MatroskaDemuxContext *matroska, AVIOContext *pb,
++                               uint64_t length, int64_t body, EbmlBin *bin)
++{
++    if (length < 4096)
++        return 0;
++    const AVIOInterruptCB *interrupt = &matroska->ctx->interrupt_callback;
++    if (interrupt->callback && interrupt->callback(interrupt->opaque))
++        return AVERROR_EXIT;
++    if (body < 0 || body > matroska->ap_sparse_length ||
++        length > (uint64_t)(matroska->ap_sparse_length - body))
++        return AVERROR_INVALIDDATA;
++
++    uint64_t track;
++    int bytes = ebml_read_num(matroska, pb, 8, &track, 1);
++    if (pb->error < 0)
++        return pb->error;
++    if (bytes > 0 && track == matroska->ap_sparse_video_number &&
++        length > (uint64_t)bytes + 3) {
++        avio_rb16(pb);
++        unsigned flags = avio_r8(pb);
++        if (pb->error < 0)
++            return pb->error;
++        if (avio_feof(pb))
++            return AVERROR_INVALIDDATA;
++        if (!(flags & 6)) {
++            const int64_t end = body + (int64_t)length;
++            const int direct = pb->direct;
++            /* Retain already buffered original bytes; force a physical seek
++             * only when AVIO would otherwise fetch and discard payload. */
++            pb->direct = !(end <= pb->pos && end >= pb->pos - (pb->buf_end - pb->buffer));
++            const int64_t seek = avio_seek(pb, end, SEEK_SET);
++            pb->direct = direct;
++            if (seek != end)
++                return seek < 0 ? (int)seek : AVERROR(EIO);
++            if (pb->error < 0)
++                return pb->error;
++            av_buffer_unref(&bin->buf);
++            bin->data = NULL;
++            bin->size = 0;
++            bin->pos = body;
++            ++matroska->ap_sparse_blocks;
++            matroska->ap_sparse_bytes += length - bytes - 3;
++            return 1;
++        }
++        ++matroska->ap_sparse_laced;
++    }
++    const int64_t original = avio_seek(pb, body, SEEK_SET);
++    return original == body ? 0 : original < 0 ? (int)original : AVERROR(EIO);
++}
++
+ /*
+  * Read the next element, but only the header. The contents
+  * are supposed to be sub-elements which can be read separately.
+@@ -1493,6 +1550,14 @@
+         res = ebml_read_ascii(pb, length, syntax->def.s, data);
+         break;
+     case EBML_BIN:
++        if (matroska->ap_sparse_video_number &&
++            (id == MATROSKA_ID_SIMPLEBLOCK || id == MATROSKA_ID_BLOCK)) {
++            const int skipped = ap_skip_video_block(matroska, pb, length, pos_alt, data);
++            if (skipped) {
++                res = skipped > 0 ? 0 : skipped;
++                break;
++            }
++        }
+         res = ebml_read_binary(pb, length, pos_alt, data);
+         break;
+     case EBML_LEVEL1:
+@@ -5046,3 +5111,42 @@
+     .read_close     = matroska_read_close,
+     .read_seek      = matroska_read_seek,
+ };
++
++/* Private AutoPlay entry points. Shared avformat preserves the ordinary API. */
++int avformat_ap_matroska_enable_sparse_video(AVFormatContext *ctx, unsigned video, uint64_t track_number);
++int avformat_ap_matroska_sparse_video_stats(const AVFormatContext *ctx, uint64_t *blocks, uint64_t *bytes, uint64_t *laced);
++
++int avformat_ap_matroska_enable_sparse_video(AVFormatContext *ctx, unsigned video,
++                                            uint64_t track_number)
++{
++    if (!ctx || ctx->iformat != &ff_matroska_demuxer.p || !ctx->pb ||
++        !(ctx->flags & AVFMT_FLAG_CUSTOM_IO) ||
++        !(ctx->pb->seekable & AVIO_SEEKABLE_NORMAL) ||
++        video >= ctx->nb_streams || !track_number)
++        return AVERROR(ENOSYS);
++    MatroskaDemuxContext *m = ctx->priv_data;
++    MatroskaTrack *track = matroska_find_track_by_num(m, track_number);
++    if (!track || track->type != MATROSKA_TRACK_TYPE_VIDEO ||
++        track->stream != ctx->streams[video] ||
++        track->stream->codecpar->codec_type != AVMEDIA_TYPE_VIDEO)
++        return AVERROR_INVALIDDATA;
++    const int64_t length = avio_size(ctx->pb);
++    if (length <= 0 || length <= m->segment_start)
++        return length < 0 ? (int)length : AVERROR_INVALIDDATA;
++    m->ap_sparse_length = length;
++    m->ap_sparse_video_number = track_number;
++    return 0;
++}
++
++int avformat_ap_matroska_sparse_video_stats(const AVFormatContext *ctx,
++                                          uint64_t *blocks, uint64_t *bytes,
++                                          uint64_t *laced)
++{
++    if (!ctx || ctx->iformat != &ff_matroska_demuxer.p || !blocks || !bytes || !laced)
++        return AVERROR(EINVAL);
++    const MatroskaDemuxContext *m = ctx->priv_data;
++    *blocks = m->ap_sparse_blocks;
++    *bytes = m->ap_sparse_bytes;
++    *laced = m->ap_sparse_laced;
++    return 0;
++}

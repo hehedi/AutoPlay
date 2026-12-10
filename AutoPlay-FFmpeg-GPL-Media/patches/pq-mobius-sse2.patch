@@ -1,0 +1,160 @@
+diff --git a/libavfilter/vf_tonemap.c b/libavfilter/vf_tonemap.c
+--- a/libavfilter/vf_tonemap.c
++++ b/libavfilter/vf_tonemap.c
+@@ -38,6 +38,10 @@
+ #include "colorspace.h"
+ #include "filters.h"
+ #include "video.h"
++#include <stdatomic.h>
++#if defined(__x86_64__) && defined(__SSE2__)
++#include "pq_mobius_sse2.h"
++#endif
+ 
+ enum TonemapAlgorithm {
+     TONEMAP_NONE,
+@@ -62,11 +66,17 @@
+     const AVLumaCoefficients *coeffs;
+     uint64_t pq_inplace, pq_copied, pq_denied_side, pq_rejected;
+     int pq_inplace_required;
++    int pq_mobius_sse2;
++    int pq_count_simd;
++    atomic_uint_fast64_t pq_simd_pixels;
+ } TonemapContext;
+ 
+ static av_cold int init(AVFilterContext *ctx)
+ {
+     TonemapContext *s = ctx->priv;
++    const char *pq_trace = getenv("AUTOPLAY_PQ_INPLACE_TRACE");
++    atomic_init(&s->pq_simd_pixels, 0);
++    s->pq_count_simd = pq_trace && pq_trace[0] == '1';
+ 
+     switch(s->tonemap) {
+     case TONEMAP_GAMMA:
+@@ -191,9 +201,33 @@
+     const int slice_end = ff_slice_pos(in->height, jobnr + 1, nb_jobs);
+     double peak = td->peak;
+ 
+-    for (int y = slice_start; y < slice_end; y++)
+-        for (int x = 0; x < out->width; x++)
++#if defined(__x86_64__) && defined(__SSE2__)
++    unsigned processed_pixels = 0;
++    const unsigned mxcsr = _mm_getcsr();
++    AutoPlayMobiusCoefficients coefficients = { 0 };
++    const int vector = s->pq_mobius_sse2 && s->pq_inplace_required && in == out &&
++                       in->format == AV_PIX_FMT_GBRPF32LE && s->tonemap == TONEMAP_MOBIUS &&
++                       s->desat == 0 && (float)s->param == 0.3f && peak > 1 && peak <= 125 &&
++                       (mxcsr & 0x7f80u) == 0x1f80u;
++#endif
++    for (int y = slice_start; y < slice_end; y++) {
++        int x = 0;
++#if defined(__x86_64__) && defined(__SSE2__)
++        if (vector) {
++            float *red = (float *)(out->data[2] + (ptrdiff_t)y * out->linesize[2]);
++            float *green = (float *)(out->data[0] + (ptrdiff_t)y * out->linesize[0]);
++            float *blue = (float *)(out->data[1] + (ptrdiff_t)y * out->linesize[1]);
++            x = autoplay_mobius_sse2_row(red, green, blue, out->width, (float)s->param, peak, mxcsr, &coefficients);
++            processed_pixels += x;
++        }
++#endif
++        for (; x < out->width; x++)
+             tonemap(s, out, in, desc, x, y, peak);
++    }
++#if defined(__x86_64__) && defined(__SSE2__)
++    if (s->pq_count_simd && processed_pixels)
++        atomic_fetch_add_explicit(&s->pq_simd_pixels, processed_pixels, memory_order_relaxed);
++#endif
+ 
+     return 0;
+ }
+@@ -317,6 +351,7 @@
+ #define OFFSET(x) offsetof(TonemapContext, x)
+ #define FLAGS AV_OPT_FLAG_VIDEO_PARAM | AV_OPT_FLAG_FILTERING_PARAM
+ static const AVOption tonemap_options[] = {
++    { "pq_mobius_sse2", "use exact packed Mobius on writable linear float RGB", OFFSET(pq_mobius_sse2), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },
+     { "inplace_required", "require exclusive reusable linear float input", OFFSET(pq_inplace_required), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },
+     { "tonemap",      "tonemap algorithm selection", OFFSET(tonemap), AV_OPT_TYPE_INT, {.i64 = TONEMAP_NONE}, TONEMAP_NONE, TONEMAP_MAX - 1, FLAGS, .unit = "tonemap" },
+     {     "none",     0, 0, AV_OPT_TYPE_CONST, {.i64 = TONEMAP_NONE},              0, 0, FLAGS, .unit = "tonemap" },
+@@ -338,6 +373,9 @@
+ {
+     TonemapContext *s = ctx->priv;
+     const char *trace = getenv("AUTOPLAY_PQ_INPLACE_TRACE");
++    if (s->pq_count_simd && s->pq_mobius_sse2)
++        fprintf(stderr, "PQ_MOBIUS_SSE2 pixels=%llu\n",
++                (unsigned long long)atomic_load_explicit(&s->pq_simd_pixels, memory_order_relaxed));
+     if (trace && trace[0] == '1')
+         fprintf(stderr, "PQ_TONEMAP in_place=%llu copied=%llu denied_side=%llu required=%d rejected=%llu\n",
+                 (unsigned long long)s->pq_inplace,
+diff --git a/libavfilter/pq_mobius_sse2.h b/libavfilter/pq_mobius_sse2.h
+new file mode 100644
+--- /dev/null
++++ b/libavfilter/pq_mobius_sse2.h
+@@ -0,0 +1,69 @@
++#ifndef AUTOPLAY_PQ_MOBIUS_SSE2_H
++#define AUTOPLAY_PQ_MOBIUS_SSE2_H
++#include <emmintrin.h>
++#include <stdint.h>
++
++typedef struct AutoPlayMobiusCoefficients {
++    float a, b, norm;
++    int valid;
++} AutoPlayMobiusCoefficients;
++
++static inline void autoplay_mobius_coefficients(AutoPlayMobiusCoefficients *c, float j, double peak)
++{
++    const double delta = peak - 1.0f;
++    c->a = -j * j * delta / (j * j - 2.0f * j + peak);
++    c->b = (j * j - 2.0f * j * peak + peak) / (delta > 1e-6 ? delta : 1e-6);
++    c->norm = (c->b * c->b + 2.0f * c->b * j + j * j) / (c->b - c->a);
++    c->valid = 1;
++}
++
++/* Four independent pixels, with the scalar filter's two divisions and its
++ * original rounding points. Inactive lanes perform only exact operations.
++ * Only the validated writable RGB float frame may enter this path. */
++static inline int autoplay_mobius_sse2_row(float *r, float *g, float *b, int width,
++                                           float j, double peak, unsigned mxcsr, AutoPlayMobiusCoefficients *c)
++{
++    const __m128 threshold = _mm_set1_ps(j);
++    const __m128 floor_value = _mm_set1_ps(1e-6f);
++    const __m128 one = _mm_set1_ps(1.0f);
++    const __m128i infinity = _mm_set1_epi32(0x7f800000);
++    int x = 0;
++    for (; x <= width - 4; x += 4) {
++        const __m128 red = _mm_loadu_ps(r+x);
++        const __m128 green = _mm_loadu_ps(g+x);
++        const __m128 blue = _mm_loadu_ps(b+x);
++        const __m128i er = _mm_and_si128(_mm_castps_si128(red), infinity);
++        const __m128i eg = _mm_and_si128(_mm_castps_si128(green), infinity);
++        const __m128i eb = _mm_and_si128(_mm_castps_si128(blue), infinity);
++        const __m128i special = _mm_or_si128(_mm_cmpeq_epi32(er, infinity),
++            _mm_or_si128(_mm_cmpeq_epi32(eg, infinity), _mm_cmpeq_epi32(eb, infinity)));
++        if (_mm_movemask_epi8(special)) break; /* Scalar filter handles the remaining row. */
++        /* With DAZ/FTZ a subnormal in a bypassed pixel must follow the compiled
++         * scalar path even when another lane in the group requires mapping. */
++        if (mxcsr & 0x8040u) {
++            const __m128i zero = _mm_setzero_si128();
++            const __m128i rg = _mm_castps_si128(red), gg = _mm_castps_si128(green), bg = _mm_castps_si128(blue);
++            const __m128i fraction = _mm_set1_epi32(0x007fffff);
++            const __m128i sr = _mm_and_si128(_mm_cmpeq_epi32(er, zero), _mm_and_si128(rg, fraction));
++            const __m128i sg = _mm_and_si128(_mm_cmpeq_epi32(eg, zero), _mm_and_si128(gg, fraction));
++            const __m128i sb = _mm_and_si128(_mm_cmpeq_epi32(eb, zero), _mm_and_si128(bg, fraction));
++            if (_mm_movemask_epi8(_mm_cmpeq_epi32(_mm_or_si128(sr, _mm_or_si128(sg,sb)),zero)) != 0xffff) break;
++        }
++        const __m128 sig = _mm_max_ps(_mm_max_ps(_mm_max_ps(red, green), blue), floor_value);
++        const __m128 active = _mm_cmpgt_ps(sig, threshold);
++        if (!_mm_movemask_ps(active)) continue;
++        if (!c->valid) autoplay_mobius_coefficients(c, j, peak);
++        const __m128 z = _mm_and_ps(sig, active);
++        const __m128 numerator = _mm_mul_ps(_mm_and_ps(_mm_set1_ps(c->norm), active),
++            _mm_add_ps(z, _mm_and_ps(_mm_set1_ps(c->a), active)));
++        const __m128 bypass = _mm_andnot_ps(active, one);
++        const __m128 denominator = _mm_or_ps(bypass, _mm_add_ps(z, _mm_and_ps(_mm_set1_ps(c->b), active)));
++        const __m128 mapped = _mm_div_ps(numerator, denominator);
++        const __m128 ratio = _mm_div_ps(_mm_or_ps(mapped, bypass), _mm_or_ps(z, bypass));
++        _mm_storeu_ps(r+x, _mm_mul_ps(red, ratio));
++        _mm_storeu_ps(g+x, _mm_mul_ps(green, ratio));
++        _mm_storeu_ps(b+x, _mm_mul_ps(blue, ratio));
++    }
++    return x;
++}
++#endif

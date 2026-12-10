@@ -1,0 +1,144 @@
+--- a/libavformat/mov.c
++++ b/libavformat/mov.c
+@@ -12230,6 +12230,141 @@
+     return 0;
+ }
+ 
++/* Isolated exact-family MOV HDR10/AAC preflight candidate.
++ * Place after ap_mov_audio_guards() and before the selector export; retain selector ABI and logic.
++ * Reuse the existing ASC predicate (called ap_mov_h264_8bit_aac_lc in the current patch).
++ * The caller owns the exact fixed AVIO, a proven complete static index, and the sole demux thread.
++ */
++#define AP_HDR_AAC_PACKET_CAP (UINT64_C(4) * 1024 * 1024)
++#define AP_HDR_AAC_AUDIO_QUEUE_CAP (UINT64_C(1) * 1024 * 1024)
++#define AP_HDR_AAC_VIDEO_QUEUE_CAP (UINT64_C(32) * 1024 * 1024)
++#define AP_HDR_AAC_QUEUE_PACKET_CAP 512U
++#define AP_HDR_AAC_WORKER_HOLDER_UPPER 32U /* C++ static_assert sizeof(Entry) <= this upper bound. */
++
++typedef struct APMovHdrAacDemandV1 {
++    uint32_t size, version, video_index, audio_index;
++    uint32_t buffered_video_packets, buffered_audio_packets, flags, reserved;
++    uint64_t buffered_video_upper_bytes, buffered_audio_upper_bytes;
++    uint64_t maximum_buffered_video_upper_bytes, maximum_buffered_audio_upper_bytes;
++} APMovHdrAacDemandV1;
++_Static_assert(sizeof(APMovHdrAacDemandV1) == 64, "MOV HDR AAC v1 receipt layout");
++
++int avformat_ap_mov_query_hdr_aac_demand_v1(const AVFormatContext *s,
++    unsigned video_index, unsigned audio_index, int64_t known_source_length,
++    APMovHdrAacDemandV1 *out, uint32_t out_size);
++
++/* Same accounting components as the existing Worker; holder charge is deliberately rounded up.
++ * The FFFormatContext queue owns the current ref. Later move_ref neither copies nor adds payload.
++ */
++static int ap_mov_hdr_aac_prefix_charge(const AVPacket *pkt, uint64_t *bytes)
++{
++    if (pkt->size <= 0 || (uint64_t)pkt->size > AP_HDR_AAC_PACKET_CAP ||
++        pkt->side_data_elems < 0 || pkt->side_data_elems > 128 ||
++        (pkt->side_data_elems && !pkt->side_data))
++        return 1;
++    uint64_t charge = (uint64_t)pkt->size + AV_INPUT_BUFFER_PADDING_SIZE;
++    if (pkt->buf && pkt->buf->size > charge)
++        charge = pkt->buf->size;
++    if (charge > AP_HDR_AAC_PACKET_CAP)
++        return 1;
++    charge += sizeof(AVPacket) + sizeof(AVBufferRef) + AP_HDR_AAC_WORKER_HOLDER_UPPER;
++    if (pkt->opaque_ref) {
++        if (pkt->opaque_ref->size > AP_HDR_AAC_PACKET_CAP)
++            return 1;
++        charge += pkt->opaque_ref->size + sizeof(AVBufferRef);
++    }
++    for (int i = 0; i < pkt->side_data_elems; ++i) {
++        const size_t size = pkt->side_data[i].size;
++        if (size > AP_HDR_AAC_PACKET_CAP)
++            return 1;
++        charge += size + sizeof(AVPacketSideData) + AV_INPUT_BUFFER_PADDING_SIZE;
++    }
++    if (charge > AP_HDR_AAC_PACKET_CAP)
++        return 1;
++    *bytes = charge;
++    return 0;
++}
++
++/* For this first lane only, accept the canonical indexed-rate 48 kHz stereo LC
++ * header with the 1024-sample GA flags. It starts the existing ASC parser in
++ * LC with a valid channel configuration, outside its logging/error branches. */
++static int ap_mov_hdr_aac_pure_asc(const AVCodecParameters *audio)
++{
++    return audio->extradata && audio->extradata_size >= 2 && audio->extradata_size <= 1024 &&
++           audio->extradata[0] == 0x11 && audio->extradata[1] == 0x90 &&
++           ap_mov_h264_8bit_aac_lc(audio);
++}
++int avformat_ap_mov_query_hdr_aac_demand_v1(const AVFormatContext *s,
++    unsigned video_index, unsigned audio_index, int64_t known_source_length,
++    APMovHdrAacDemandV1 *out, uint32_t out_size)
++{
++    if (!out || out_size != sizeof(*out))
++        return AVERROR(EINVAL);
++    if (!s || s->iformat != &ff_mov_demuxer.p || !s->priv_data || !s->pb ||
++        !(s->flags & AVFMT_FLAG_CUSTOM_IO) || s->nb_streams != 2 ||
++        video_index >= s->nb_streams || audio_index >= s->nb_streams || video_index == audio_index ||
++        s->nb_programs || s->nb_stream_groups || s->nb_chapters || s->start_time != 0 ||
++        known_source_length <= 0)
++        return 1;
++    if (s->pb->error < 0 && s->pb->error != AVERROR_EOF)
++        return s->pb->error;
++    const AVStream *video = s->streams[video_index];
++    const AVStream *audio = s->streams[audio_index];
++    if (!video || !audio || !video->codecpar || !audio->codecpar || !video->priv_data || !audio->priv_data)
++        return 1;
++    const AVCodecParameters *v = video->codecpar;
++    const AVCodecParameters *a = audio->codecpar;
++    if (v->codec_type != AVMEDIA_TYPE_VIDEO || v->codec_id != AV_CODEC_ID_HEVC ||
++        v->profile != AV_PROFILE_HEVC_MAIN_10 || v->format != AV_PIX_FMT_YUV420P10LE ||
++        v->color_primaries != AVCOL_PRI_BT2020 || v->color_trc != AVCOL_TRC_SMPTE2084 ||
++        v->color_space != AVCOL_SPC_BT2020_NCL ||
++        v->color_range != AVCOL_RANGE_MPEG ||
++        audio->time_base.num != 1 || audio->time_base.den != 48000 || audio->start_time != 0 ||
++        audio->duration <= 0 || a->initial_padding < 0 || a->initial_padding > 8192 ||
++        video->time_base.num != 1 || video->time_base.den <= 0 || video->start_time != 0 ||
++        !ap_mov_hdr_aac_pure_asc(a))
++        return 1;
++    /* The two-track AAC branch only inspects state. In the final patch make the guard's
++     * context and staged local pointers const instead of casting away this interface's const. */
++    if (ap_mov_audio_guards((AVFormatContext *)s, audio_index, 0))
++        return 1;
++    const FormatContextInternal *fci = ff_fc_internal((AVFormatContext *)s);
++    /* No generic parser/raw-queue promotion is permitted in the narrow v1 exemption.
++     * With GENPTS off, av_read_frame pops packet_buffer in order before opening AVIO. */
++    if (fci->raw_packet_buffer.head || fci->parse_queue.head)
++        return 1;
++    APMovHdrAacDemandV1 value = {
++        .size = sizeof(value), .version = UINT32_C(0x00010000),
++        .video_index = video_index, .audio_index = audio_index, .flags = 1,
++    };
++    for (const PacketListEntry *node = fci->fc.packet_buffer.head; node; node = node->next) {
++        const AVPacket *pkt = &node->pkt;
++        const int is_video = pkt->stream_index == (int)video_index;
++        if (!is_video && pkt->stream_index != (int)audio_index)
++            return 1;
++        if (pkt->flags & AV_PKT_FLAG_CORRUPT)
++            return AVERROR_INVALIDDATA;
++        if (pkt->pts == AV_NOPTS_VALUE || pkt->dts == AV_NOPTS_VALUE || pkt->pos < 0 || pkt->size <= 0 ||
++            pkt->pos > known_source_length || pkt->size > known_source_length - pkt->pos)
++            return 1;
++        uint64_t charge;
++        if (ap_mov_hdr_aac_prefix_charge(pkt, &charge))
++            return 1;
++        uint32_t *count = is_video ? &value.buffered_video_packets : &value.buffered_audio_packets;
++        uint64_t *total = is_video ? &value.buffered_video_upper_bytes : &value.buffered_audio_upper_bytes;
++        uint64_t *maximum = is_video ? &value.maximum_buffered_video_upper_bytes : &value.maximum_buffered_audio_upper_bytes;
++        const uint64_t limit = is_video ? AP_HDR_AAC_VIDEO_QUEUE_CAP : AP_HDR_AAC_AUDIO_QUEUE_CAP;
++        if (*count >= AP_HDR_AAC_QUEUE_PACKET_CAP || charge > limit - *total)
++            return 1;
++        ++*count;
++        *total += charge;
++        if (*maximum < charge)
++            *maximum = charge;
++    }
++    *out = value; /* The only caller-visible write; no read, seek, allocation or interrupt callback. */
++    return 0;
++}
++
+ int avformat_ap_mov_read_selected_audio(AVFormatContext *s,AVPacket *packet,unsigned audio_index)
+ {
+     if (!packet)

@@ -1,0 +1,133 @@
+diff --git a/libavcodec/rawenc.c b/libavcodec/rawenc.c
+--- a/libavcodec/rawenc.c
++++ b/libavcodec/rawenc.c
+@@ -33,11 +33,76 @@
+ #include "libavutil/intreadwrite.h"
+ #include "libavutil/imgutils.h"
+ #include "libavutil/internal.h"
++#include <inttypes.h>
++#include <limits.h>
++#include <stdlib.h>
++#include <string.h>
++
++typedef struct RawVideoContext {
++    int ref_packet;
++    uint64_t shared_frames;
++    uint64_t copied_frames;
++} RawVideoContext;
++
++static void raw_release_frame_buffer(void *opaque, uint8_t *data)
++{
++    AVBufferRef *storage = opaque;
++    (void)data;
++    av_buffer_unref(&storage);
++}
++
++static int raw_reference_pixels(AVCodecContext *avctx, AVPacket *pkt,
++                                const AVFrame *frame, int size)
++{
++    static const uint8_t zero_padding[AV_INPUT_BUFFER_PADDING_SIZE];
++    const AVBufferRef *plane = frame->buf[0];
++    uintptr_t start, base, offset;
++    size_t extent;
++    AVBufferRef *storage, *packet_buffer;
++
++    /* Preserve the original allocator and pixel/tag conversion paths. */
++    if ((frame->format != AV_PIX_FMT_BGRA && frame->format != AV_PIX_FMT_RGBA) ||
++        avctx->get_encode_buffer != avcodec_default_get_encode_buffer ||
++        frame->width <= 0 || frame->width > INT_MAX / 4 ||
++        frame->linesize[0] != frame->width * 4 ||
++        frame->height <= 0 || size <= 0 || size > INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE ||
++        !plane || !plane->data || !frame->data[0])
++        return 0;
++
++    start = (uintptr_t)frame->data[0];
++    base = (uintptr_t)plane->data;
++    if (start < base)
++        return 0;
++    offset = start - base;
++    extent = (size_t)size + AV_INPUT_BUFFER_PADDING_SIZE;
++    if (offset > plane->size || extent > plane->size - offset ||
++        memcmp(frame->data[0] + size, zero_padding, sizeof(zero_padding)))
++        return 0;
++
++    /* The output outlives the frame and is a read-only view of its pixels. */
++    storage = av_buffer_ref(plane);
++    if (!storage)
++        return 0;
++    packet_buffer = av_buffer_create(frame->data[0], extent,
++                                     raw_release_frame_buffer, storage,
++                                     AV_BUFFER_FLAG_READONLY);
++    if (!packet_buffer) {
++        av_buffer_unref(&storage);
++        return 0;
++    }
++    pkt->buf = packet_buffer;
++    pkt->data = packet_buffer->data;
++    pkt->size = size;
++    return 1;
++}
+ 
+ static av_cold int raw_encode_init(AVCodecContext *avctx)
+ {
+     const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(avctx->pix_fmt);
++    RawVideoContext *raw = avctx->priv_data;
++    const char *opt_in = getenv("AUTOCARD_FFMPEG_RAWVIDEO_REF_PACKET");
+ 
++    raw->ref_packet = opt_in && opt_in[0] == '1' && opt_in[1] == '\0';
+     avctx->bits_per_coded_sample = av_get_bits_per_pixel(desc);
+     if(!avctx->codec_tag)
+         avctx->codec_tag = avcodec_pix_fmt_to_codec_tag(avctx->pix_fmt);
+@@ -46,15 +111,34 @@
+     return 0;
+ }
+ 
++static int raw_encode_close(AVCodecContext *avctx)
++{
++    RawVideoContext *raw = avctx->priv_data;
++    if (raw->ref_packet && (raw->shared_frames || raw->copied_frames))
++        av_log(avctx, AV_LOG_VERBOSE, "AUTOCARD_RAWVIDEO_REF shared=%" PRIu64 " copied=%" PRIu64 "\n",
++               raw->shared_frames, raw->copied_frames);
++    return 0;
++}
++
+ static int raw_encode(AVCodecContext *avctx, AVPacket *pkt,
+                       const AVFrame *frame, int *got_packet)
+ {
++    RawVideoContext *raw = avctx->priv_data;
+     int ret = av_image_get_buffer_size(frame->format,
+                                        frame->width, frame->height, 1);
+ 
+     if (ret < 0)
+         return ret;
+ 
++    if (raw->ref_packet && raw_reference_pixels(avctx, pkt, frame, ret)) {
++        if (!raw->shared_frames)
++            av_log(avctx, AV_LOG_VERBOSE,
++                   "AUTOCARD_RAWVIDEO_REF first_shared size=%d linesize=%d\n",
++                   pkt->size, frame->linesize[0]);
++        raw->shared_frames++;
++        *got_packet = 1;
++        return 0;
++    }
+     if ((ret = ff_get_encode_buffer(avctx, pkt, ret, 0)) < 0)
+         return ret;
+     if ((ret = av_image_copy_to_buffer(pkt->data, pkt->size,
+@@ -77,6 +161,8 @@
+             AV_WB64(&pkt->data[8 * x], v << 48 | v >> 16);
+         }
+     }
++    if (raw->ref_packet)
++        raw->copied_frames++;
+     *got_packet = 1;
+     return 0;
+ }
+@@ -88,6 +174,8 @@
+     .p.id           = AV_CODEC_ID_RAWVIDEO,
+     .p.capabilities = AV_CODEC_CAP_DR1 | AV_CODEC_CAP_FRAME_THREADS |
+                       AV_CODEC_CAP_ENCODER_REORDERED_OPAQUE,
++    .priv_data_size = sizeof(RawVideoContext),
+     .init           = raw_encode_init,
++    .close          = raw_encode_close,
+     FF_CODEC_ENCODE_CB(raw_encode),
+ };

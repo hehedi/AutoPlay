@@ -1,0 +1,649 @@
+diff --git a/libavfilter/framepool.c b/libavfilter/framepool.c
+--- a/libavfilter/framepool.c
++++ b/libavfilter/framepool.c
+@@ -19,6 +19,7 @@
+  */
+ 
+ #include "framepool.h"
++#include "ap_pq_windows_pool.h"
+ #include "libavutil/avassert.h"
+ #include "libavutil/avutil.h"
+ #include "libavutil/buffer.h"
+@@ -28,9 +29,9 @@
+ #include "libavutil/mem.h"
+ #include "libavutil/pixfmt.h"
+ 
+-static av_cold int frame_pool_video_init(int width, int height,
+-                                         enum AVPixelFormat format,
+-                                         int align, FFFramePool *pool)
++static av_cold int frame_pool_video_layout(int width, int height,
++                                           enum AVPixelFormat format,
++                                           int align, FFFramePool *pool, size_t sizes[4])
+ {
+     int ret;
+ 
+@@ -57,28 +58,48 @@
+     for (int i = 0; i < 4; i++)
+         linesizes[i] = pool->linesize[i];
+ 
+-    size_t sizes[4];
++    memset(sizes, 0, sizeof(*sizes) * 4);
+     ret = av_image_fill_plane_sizes(sizes, pool->pix_fmt,
+                                     FFALIGN(pool->height, align),
+                                     linesizes);
+     if (ret < 0)
+         goto fail;
+ 
+-    for (int i = 0; i < 4 && sizes[i]; i++) {
++    for (unsigned i = 0; i < 4 && sizes[i]; ++i) {
+         if (sizes[i] > SIZE_MAX - align)
+-            goto fail;
+-        pool->pools[i] = av_buffer_pool_init(sizes[i] + align,
+-                                             CONFIG_MEMORY_POISONING
+-                                                 ? NULL
+-                                                 : av_buffer_allocz);
++            return AVERROR(ENOMEM);
++        sizes[i] += align;
++    }
++    return 0;
++fail:
++    return ret;
++}
++
++int ff_ap_video_plane_layout(int width, int height, enum AVPixelFormat format,
++                             int align, size_t lengths[4])
++{
++    FFFramePool draft;
++    return frame_pool_video_layout(width, height, format, align, &draft, lengths);
++}
++
++static av_cold int frame_pool_video_init(int width, int height, enum AVPixelFormat format,
++                                        int align, FFFramePool *pool,
++                                        APVideoPlanePoolFactory factory, void *opaque)
++{
++    size_t sizes[4];
++    int ret = frame_pool_video_layout(width, height, format, align, pool, sizes);
++
++    if (ret < 0)
++        goto fail;
++    for (unsigned i = 0; i < 4 && sizes[i]; ++i) {
++        pool->pools[i] = factory ? factory(opaque, sizes[i], i) :
++                         av_buffer_pool_init(sizes[i], CONFIG_MEMORY_POISONING ? NULL : av_buffer_allocz);
+         if (!pool->pools[i]) {
+             ret = AVERROR(ENOMEM);
+             goto fail;
+         }
+     }
+-
+     return 0;
+-
+ fail:
+     ff_frame_pool_uninit(pool);
+     return ret;
+@@ -220,11 +241,9 @@
+     memset(pool, 0, sizeof(*pool));
+ }
+ 
+-int ff_frame_pool_video_reinit(FFFramePool *pool,
+-                               int width,
+-                               int height,
+-                               enum AVPixelFormat format,
+-                               int align)
++int ff_ap_frame_pool_video_reinit(FFFramePool *pool, int width, int height,
++                                 enum AVPixelFormat format, int align,
++                                 APVideoPlanePoolFactory factory, void *opaque)
+ {
+     if (pool->type == AVMEDIA_TYPE_VIDEO &&
+         pool->pix_fmt == format &&
+@@ -238,7 +257,13 @@
+     }
+ 
+     ff_frame_pool_uninit(pool);
+-    return frame_pool_video_init(width, height, format, align, pool);
++    return frame_pool_video_init(width, height, format, align, pool, factory, opaque);
++}
++
++int ff_frame_pool_video_reinit(FFFramePool *pool, int width, int height,
++                               enum AVPixelFormat format, int align)
++{
++    return ff_ap_frame_pool_video_reinit(pool, width, height, format, align, NULL, NULL);
+ }
+ 
+ int ff_frame_pool_audio_reinit(FFFramePool *pool,
+diff --git a/libavfilter/video.c b/libavfilter/video.c
+--- a/libavfilter/video.c
++++ b/libavfilter/video.c
+@@ -33,6 +33,7 @@
+ #include "filters.h"
+ #include "framepool.h"
+ #include "video.h"
++#include "ap_pq_windows_pool.h"
+ 
+ const AVFilterPad ff_video_default_filterpad[1] = {
+     {
+@@ -46,7 +47,8 @@
+     return ff_get_video_buffer(link->dst->outputs[0], w, h);
+ }
+ 
+-AVFrame *ff_default_get_video_buffer2(AVFilterLink *link, int w, int h, int align)
++AVFrame *ff_ap_get_video_buffer(AVFilterLink *link, int w, int h, int align,
++                                APVideoPlanePoolFactory factory, void *opaque)
+ {
+     FilterLinkInternal *const li = ff_link_internal(link);
+     AVFrame *frame = NULL;
+@@ -66,7 +68,8 @@
+         return frame;
+     }
+ 
+-    if (ff_frame_pool_video_reinit(&li->frame_pool, w, h, link->format, align) < 0)
++    if (ff_ap_frame_pool_video_reinit(&li->frame_pool, w, h, link->format,
++                                      align, factory, opaque) < 0)
+         return NULL;
+ 
+     frame = ff_frame_pool_get(&li->frame_pool);
+@@ -79,6 +82,11 @@
+     frame->alpha_mode  = link->alpha_mode;
+ 
+     return frame;
++}
++
++AVFrame *ff_default_get_video_buffer2(AVFilterLink *link, int w, int h, int align)
++{
++    return ff_ap_get_video_buffer(link, w, h, align, NULL, NULL);
+ }
+ 
+ AVFrame *ff_default_get_video_buffer(AVFilterLink *link, int w, int h)
+diff --git a/libavfilter/vf_zscale.c b/libavfilter/vf_zscale.c
+--- a/libavfilter/vf_zscale.c
++++ b/libavfilter/vf_zscale.c
+@@ -125,7 +125,14 @@
+     zimg_graph_builder_params params;
+     zimg_graph_builder_params params_tmp;
+     zimg_filter_graph *graph[MAX_THREADS];
++#ifdef _WIN32
++    AVFilterLink *ap_windows_link;
++    AVBufferRef *ap_windows_pool;
++    unsigned ap_windows_link_index;
++#endif
+ } ZScaleContext;
++
++#include "ap_pq_windows_pool_impl.h"
+ 
+ typedef struct ThreadData {
+     const AVPixFmtDescriptor *desc, *odesc;
+@@ -775,7 +782,12 @@
+         (s->src_format.pixel_type !=s->dst_format.pixel_type) ||
+         (s->src_format.transfer_characteristics !=s->dst_format.transfer_characteristics)
+     ){
+-        out = ff_default_get_video_buffer2(outlink, outlink->w, outlink->h, ZIMG_ALIGNMENT);
++#ifdef _WIN32
++        if (s->ap_windows_pool)
++            out = ap_zscale_output(s, outlink);
++        else
++#endif
++            out = ff_default_get_video_buffer2(outlink, outlink->w, outlink->h, ZIMG_ALIGNMENT);
+         if (!out) {
+             ret =  AVERROR(ENOMEM);
+             goto fail;
+@@ -898,6 +910,9 @@
+ static av_cold void uninit(AVFilterContext *ctx)
+ {
+     ZScaleContext *s = ctx->priv;
++#ifdef _WIN32
++    av_buffer_unref(&s->ap_windows_pool);
++#endif
+ 
+     for (int i = 0; i < s->nb_threads; i++) {
+         av_freep(&s->tmp[i]);
+diff --git a/libavfilter/ap_pq_windows_pool.h b/libavfilter/ap_pq_windows_pool.h
+new file mode 100644
+--- /dev/null
++++ b/libavfilter/ap_pq_windows_pool.h
+@@ -0,0 +1,47 @@
++/* Private Windows PQ-plane admission, version 1. No automatic admission. */
++#ifndef AVFILTER_AP_PQ_WINDOWS_POOL_H
++#define AVFILTER_AP_PQ_WINDOWS_POOL_H
++
++#include <stdint.h>
++#include <stddef.h>
++#include "avfilter.h"
++#include "framepool.h"
++
++#define AP_PQ_POOL_ABI UINT32_C(0x10000)
++#define AP_PQ_POOL_ZSCALE_LINKS 3
++#define AP_PQ_POOL_PLANES 3
++
++typedef struct APWindowsPoolRequest {
++    uint32_t size, abi, enable, width, height, reserved;
++    uint64_t commitment_budget, address_slot_budget, control_budget;
++} APWindowsPoolRequest;
++
++typedef struct APWindowsPoolReceipt {
++    uint32_t size, abi, width, height, page_size, reserve_base_alignment;
++    uint64_t required_commitment, required_address_slots, required_control_bytes;
++    uint64_t live_commitment, peak_commitment, live_address_slots, peak_address_slots;
++    uint64_t admitted_allocations, released, admission_denied, os_failures;
++    uint32_t live_owners, live_mappings;
++    uint64_t plane_allocations[AP_PQ_POOL_ZSCALE_LINKS * AP_PQ_POOL_PLANES];
++} APWindowsPoolReceipt;
++
++/* Caller provides an already configured and unused graph under exclusive ownership.
++ * A success sets an owned libavutil buffer reference with only stats, no graph pointer.
++ * Unsupported or insufficient budget leaves the graph in its original allocation mode.
++ * Graph destruction and existing float-pool release work with or without the stats lease.
++ */
++uint32_t avfilter_graph_ap_windows_pool_abi(void);
++int avfilter_graph_ap_windows_pool_bind(AVFilterGraph *graph, const APWindowsPoolRequest *request,
++                                       AVBufferRef **stats);
++int avfilter_graph_ap_windows_pool_receipt(const AVBufferRef *stats, APWindowsPoolReceipt *out);
++
++typedef AVBufferPool *(*APVideoPlanePoolFactory)(void *opaque, size_t bytes, unsigned plane);
++int ff_ap_video_plane_layout(int width, int height, enum AVPixelFormat format, int align,
++                             size_t lengths[4]);
++int ff_ap_frame_pool_video_reinit(FFFramePool *pool, int width, int height,
++                                 enum AVPixelFormat format, int align,
++                                 APVideoPlanePoolFactory factory, void *opaque);
++AVFrame *ff_ap_get_video_buffer(AVFilterLink *link, int width, int height, int align,
++                                APVideoPlanePoolFactory factory, void *opaque);
++
++#endif
+diff --git a/libavfilter/ap_pq_windows_pool_impl.h b/libavfilter/ap_pq_windows_pool_impl.h
+new file mode 100644
+--- /dev/null
++++ b/libavfilter/ap_pq_windows_pool_impl.h
+@@ -0,0 +1,395 @@
++/* Windows implementation of the private, explicitly admitted zscale plane pool.
++ * Included only in vf_zscale.c so the per-context ownership never escapes it. */
++#include "ap_pq_windows_pool.h"
++#include "avfilter_internal.h"
++
++uint32_t avfilter_graph_ap_windows_pool_abi(void)
++{
++#ifdef _WIN32
++    return AP_PQ_POOL_ABI;
++#else
++    return 0;
++#endif
++}
++
++#ifdef _WIN32
++#include <windows.h>
++#include <errno.h>
++
++enum { AP_POOL_SLOTS = AP_PQ_POOL_ZSCALE_LINKS * AP_PQ_POOL_PLANES,
++       AP_POOL_ALIGN = 64, AP_POOL_CONTROL_BUDGET = 4096 };
++#define AP_POOL_TAG UINT64_C(0x41505051504C414E)
++
++typedef struct APPlanePlan {
++    size_t payload, commitment, address;
++    int owner, mapping;
++} APPlanePlan;
++
++typedef struct APPoolState {
++    uint64_t tag;
++    SRWLOCK lock;
++    APWindowsPoolReceipt receipt;
++    APPlanePlan planes[AP_POOL_SLOTS];
++} APPoolState;
++
++typedef struct APPlaneBinding {
++    AVBufferRef *stats;
++    unsigned index;
++} APPlaneBinding;
++
++static APPoolState *ap_pool_state(const AVBufferRef *stats)
++{
++    APPoolState *state;
++    if (!stats || stats->size != sizeof(*state))
++        return NULL;
++    state = (APPoolState *)stats->data;
++    return state && state->tag == AP_POOL_TAG ? state : NULL;
++}
++
++static size_t ap_round_bytes(size_t n, size_t bytes)
++{
++    return (n + bytes - 1) / bytes * bytes;
++}
++
++static void ap_drop_mapping(APPoolState *state, unsigned index, int freed, int received)
++{
++    APPlanePlan *plan = &state->planes[index];
++    APWindowsPoolReceipt *r = &state->receipt;
++    AcquireSRWLockExclusive(&state->lock);
++    if (freed) {
++        plan->mapping = 0;
++        r->live_commitment -= plan->commitment;
++        r->live_address_slots -= plan->address;
++        --r->live_mappings;
++        r->released += received;
++    } else {
++        ++r->os_failures;
++    }
++    ReleaseSRWLockExclusive(&state->lock);
++}
++
++static void ap_release_plane(void *opaque, uint8_t *pixels)
++{
++    APPlaneBinding *binding = opaque;
++    APPoolState *state = ap_pool_state(binding->stats);
++    size_t offset = (binding->index % AP_PQ_POOL_PLANES) * AP_POOL_ALIGN;
++    ap_drop_mapping(state, binding->index, VirtualFree(pixels - offset, 0, MEM_RELEASE), 1);
++}
++
++static AVBufferRef *ap_allocate_plane(void *opaque, size_t size)
++{
++    APPlaneBinding *binding = opaque;
++    unsigned index = binding->index;
++    APPoolState *state = ap_pool_state(binding->stats);
++    APPlanePlan *plan = &state->planes[index];
++    APWindowsPoolReceipt *r = &state->receipt;
++    AVBufferRef *ref;
++    uint8_t *base;
++    const size_t offset = (index % AP_PQ_POOL_PLANES) * AP_POOL_ALIGN;
++
++    AcquireSRWLockExclusive(&state->lock);
++    if (plan->mapping || size != plan->payload ||
++        r->live_commitment + plan->commitment > r->required_commitment ||
++        r->live_address_slots + plan->address > r->required_address_slots) {
++        ++r->admission_denied;
++        ReleaseSRWLockExclusive(&state->lock);
++        return NULL;
++    }
++    plan->mapping = 1;
++    r->live_commitment += plan->commitment;
++    r->live_address_slots += plan->address;
++    ++r->live_mappings;
++    r->peak_commitment = FFMAX(r->peak_commitment, r->live_commitment);
++    r->peak_address_slots = FFMAX(r->peak_address_slots, r->live_address_slots);
++    ReleaseSRWLockExclusive(&state->lock);
++
++    /* All visible and padding bytes are zero on first access. The shift only
++     * consumes already committed bytes beyond the original plane shape. */
++    base = VirtualAlloc(NULL, plan->commitment, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
++    MEMORY_BASIC_INFORMATION info;
++    if (base && (uintptr_t)base % r->reserve_base_alignment == 0 &&
++        VirtualQuery(base, &info, sizeof(info)) == sizeof(info) &&
++        info.AllocationBase == base && info.RegionSize == plan->commitment &&
++        info.State == MEM_COMMIT && info.Type == MEM_PRIVATE && info.Protect == PAGE_READWRITE) {
++        ref = av_buffer_create(base + offset, size, ap_release_plane, binding, 0);
++        if (ref) {
++            AcquireSRWLockExclusive(&state->lock);
++            ++r->admitted_allocations;
++            ++r->plane_allocations[index];
++            ReleaseSRWLockExclusive(&state->lock);
++            return ref;
++        }
++    }
++
++    AcquireSRWLockExclusive(&state->lock);
++    ++r->os_failures;
++    ReleaseSRWLockExclusive(&state->lock);
++    ap_drop_mapping(state, index, !base || VirtualFree(base, 0, MEM_RELEASE), 0);
++    return NULL;
++}
++
++/* AVBufferPool calls its pool_free only after every buffer free callback.
++ * Each plane context therefore outlives all of its own mappings. */
++static void ap_release_plane_context(void *opaque)
++{
++    APPlaneBinding *binding = opaque;
++    APPoolState *state = ap_pool_state(binding->stats);
++    AcquireSRWLockExclusive(&state->lock);
++    state->planes[binding->index].owner = 0;
++    --state->receipt.live_owners;
++    ReleaseSRWLockExclusive(&state->lock);
++    av_buffer_unref(&binding->stats);
++    av_free(binding);
++}
++
++static AVBufferPool *ap_create_plane_pool(void *opaque, size_t size, unsigned plane)
++{
++    ZScaleContext *zscale = opaque;
++    APPoolState *state = ap_pool_state(zscale->ap_windows_pool);
++    unsigned index = zscale->ap_windows_link_index * AP_PQ_POOL_PLANES + plane;
++    APPlaneBinding *binding;
++    AVBufferPool *pool;
++
++    if (plane >= AP_PQ_POOL_PLANES || size != state->planes[index].payload)
++        return NULL;
++    binding = av_mallocz(sizeof(*binding));
++    if (!binding)
++        return NULL;
++    binding->index = index;
++    binding->stats = av_buffer_ref(zscale->ap_windows_pool);
++    if (!binding->stats) {
++        av_free(binding);
++        return NULL;
++    }
++    AcquireSRWLockExclusive(&state->lock);
++    if (state->planes[index].owner || state->planes[index].mapping) {
++        ++state->receipt.admission_denied;
++        ReleaseSRWLockExclusive(&state->lock);
++        av_buffer_unref(&binding->stats);
++        av_free(binding);
++        return NULL;
++    }
++    state->planes[index].owner = 1;
++    ++state->receipt.live_owners;
++    ReleaseSRWLockExclusive(&state->lock);
++
++    pool = av_buffer_pool_init2(size, binding, ap_allocate_plane, ap_release_plane_context);
++    if (!pool)
++        ap_release_plane_context(binding);
++    return pool;
++}
++
++static int ap_supported_shape(unsigned w, unsigned h)
++{
++    return (w == 1920 && h == 1080) || (w == 1280 && h == 720);
++}
++
++static int ap_filter_name(const AVFilterContext *ctx, const char *name)
++{
++    return strcmp(ctx->filter->name, name) == 0;
++}
++
++static int ap_unstarted_link(AVFilterLink *link, unsigned w, unsigned h)
++{
++    FilterLinkInternal *li;
++    if (!link || link->type != AVMEDIA_TYPE_VIDEO || link->w != (int)w || link->h != (int)h)
++        return 0;
++    li = ff_link_internal(link);
++    return li->init_state == AVLINK_INIT && !li->fifo.queued && !li->l.hw_frames_ctx &&
++           !li->l.frame_count_in && !li->l.frame_count_out && !li->status_in && !li->status_out;
++}
++
++static int ap_find_links(AVFilterGraph *graph, const APWindowsPoolRequest *req,
++                         ZScaleContext *nodes[AP_PQ_POOL_ZSCALE_LINKS],
++                         AVFilterLink *links[AP_PQ_POOL_ZSCALE_LINKS])
++{
++    extern const FFFilter ff_vf_zscale;
++    AVFilterContext *start = NULL, *ctx;
++    AVFilterLink *incoming = NULL, *link;
++    unsigned encountered = 0, z = 0, tone = 0, scale = 0;
++    static const enum AVPixelFormat outputs[] = { AV_PIX_FMT_GBRPF32LE, AV_PIX_FMT_GBRPF32LE,
++                                                 AV_PIX_FMT_GBRP16LE };
++    if (!graph || graph->nb_filters < 7 || graph->nb_filters > 10 ||
++        graph->nb_threads != 4 || !graph->execute || fffiltergraph(graph)->thread)
++        return AVERROR(ENOSYS);
++    for (unsigned i = 0; i < graph->nb_filters; ++i) {
++        if (ap_filter_name(graph->filters[i], "buffer")) {
++            if (start)
++                return AVERROR(ENOSYS);
++            start = graph->filters[i];
++        }
++    }
++    if (!start || start->nb_inputs)
++        return AVERROR(ENOSYS);
++    ctx = start;
++    while (ctx && encountered < graph->nb_filters) {
++        ++encountered;
++        if (ctx->graph != graph || (ctx != start &&
++            (ctx->nb_inputs != 1 || ctx->inputs[0] != incoming)))
++            return AVERROR(ENOSYS);
++        if (ap_filter_name(ctx, "buffersink"))
++            return ctx->nb_outputs == 0 && encountered == graph->nb_filters &&
++                   z == AP_PQ_POOL_ZSCALE_LINKS && tone == 1 && scale == 1 &&
++                   incoming->format == AV_PIX_FMT_BGRA ? 0 : AVERROR(ENOSYS);
++        if (ctx->nb_outputs != 1 || !(link = ctx->outputs[0]) || !link->dst ||
++            link->src != ctx || !ap_unstarted_link(link, req->width, req->height))
++            return AVERROR(ENOSYS);
++        if (ctx == start && link->format != AV_PIX_FMT_YUV420P10LE)
++            return AVERROR(ENOSYS);
++
++        if (ctx->filter == &ff_vf_zscale.p) {
++            ZScaleContext *node = ctx->priv;
++            if (z >= AP_PQ_POOL_ZSCALE_LINKS || (z == 2) != (tone == 1) || scale ||
++                node->ap_windows_pool || link->format != outputs[z])
++                return AVERROR(ENOSYS);
++            for (unsigned plane = 0; plane < 4; ++plane)
++                if (ff_link_internal(link)->frame_pool.pools[plane])
++                    return AVERROR(EBUSY);
++            links[z] = link;
++            nodes[z++] = node;
++        } else if (ap_filter_name(ctx, "tonemap")) {
++            int64_t inplace = 0;
++            if (tone || z != 2 || scale ||
++                av_opt_get_int(ctx->priv, "inplace_required", 0, &inplace) < 0 || inplace != 1)
++                return AVERROR(ENOSYS);
++            ++tone;
++        } else if (ap_filter_name(ctx, "scale")) {
++            int64_t sws_threads = 0;
++            /* The negotiated auto_scale node inherits its explicit swscale option
++             * from graph->scale_sws_opts. Its public filter thread field is 0. */
++            if (scale || tone != 1 || z != AP_PQ_POOL_ZSCALE_LINKS ||
++                incoming->format != AV_PIX_FMT_GBRP16LE || link->format != AV_PIX_FMT_BGRA ||
++                av_opt_get_int(ctx->priv, "threads", AV_OPT_SEARCH_CHILDREN, &sws_threads) < 0 || sws_threads != 1)
++                return AVERROR(ENOSYS);
++            ++scale;
++        } else if (ctx != start && !ap_filter_name(ctx, "format")) {
++            return AVERROR(ENOSYS);
++        }
++        incoming = link;
++        ctx = link->dst;
++    }
++    return AVERROR(ENOSYS);
++}
++
++static int ap_plan(APPoolState *state, AVFilterLink *links[AP_PQ_POOL_ZSCALE_LINKS],
++                   const APWindowsPoolRequest *req)
++{
++    SYSTEM_INFO system;
++    APWindowsPoolReceipt *r = &state->receipt;
++    GetSystemInfo(&system);
++    if (system.dwPageSize != 4096 || system.dwAllocationGranularity != 65536)
++        return AVERROR(ENOSYS);
++    *r = (APWindowsPoolReceipt){
++        .size = sizeof(*r), .abi = AP_PQ_POOL_ABI, .width = req->width, .height = req->height,
++        .page_size = system.dwPageSize, .reserve_base_alignment = system.dwAllocationGranularity,
++        .required_control_bytes = AP_POOL_CONTROL_BUDGET
++    };
++
++    for (unsigned i = 0; i < AP_PQ_POOL_ZSCALE_LINKS; ++i) {
++        size_t sizes[4] = {0};
++        AVFilterLink *link = links[i];
++        int status = ff_ap_video_plane_layout(link->w, link->h, link->format, AP_POOL_ALIGN, sizes);
++        if (status < 0 || !sizes[0] || !sizes[1] || !sizes[2] || sizes[3])
++            return status < 0 ? status : AVERROR(ENOSYS);
++        for (unsigned plane = 0; plane < AP_PQ_POOL_PLANES; ++plane) {
++            size_t size = sizes[plane], commit = ap_round_bytes(size, r->page_size);
++            size_t address = ap_round_bytes(size, r->reserve_base_alignment);
++            if (commit - size < plane * AP_POOL_ALIGN)
++                return AVERROR(ENOSYS);
++            state->planes[i * AP_PQ_POOL_PLANES + plane] = (APPlanePlan){
++                .payload = size, .commitment = commit, .address = address
++            };
++            r->required_commitment += commit;
++            r->required_address_slots += address;
++        }
++    }
++    if (req->commitment_budget < r->required_commitment ||
++        req->address_slot_budget < r->required_address_slots ||
++        req->control_budget < r->required_control_bytes)
++        return AVERROR(ENOSPC);
++    return 0;
++}
++
++static AVFrame *ap_zscale_output(ZScaleContext *zscale, AVFilterLink *link)
++{
++    APPoolState *state = ap_pool_state(zscale->ap_windows_pool);
++    if (zscale->ap_windows_link != link || link->w != (int)state->receipt.width ||
++        link->h != (int)state->receipt.height ||
++        link->format != (zscale->ap_windows_link_index == 2 ? AV_PIX_FMT_GBRP16LE : AV_PIX_FMT_GBRPF32LE) ||
++        ff_link_internal(link)->l.hw_frames_ctx)
++        return NULL;
++    return ff_ap_get_video_buffer(link, link->w, link->h, AP_POOL_ALIGN, ap_create_plane_pool, zscale);
++}
++#endif
++
++int avfilter_graph_ap_windows_pool_bind(AVFilterGraph *graph, const APWindowsPoolRequest *req,
++                                       AVBufferRef **stats)
++{
++#ifdef _WIN32
++    AVBufferRef *lease, *bindings[AP_PQ_POOL_ZSCALE_LINKS] = { NULL };
++    AVFilterLink *links[AP_PQ_POOL_ZSCALE_LINKS];
++    ZScaleContext *nodes[AP_PQ_POOL_ZSCALE_LINKS];
++    APPoolState draft = { 0 }, *state;
++    int status;
++
++    if (!req || req->size != sizeof(*req) || req->abi != AP_PQ_POOL_ABI ||
++        req->enable > 1 || req->reserved || !stats || *stats)
++        return AVERROR(EINVAL);
++    if (!req->enable || !ap_supported_shape(req->width, req->height))
++        return AVERROR(ENOSYS);
++    status = ap_find_links(graph, req, nodes, links);
++    if (status < 0)
++        return status;
++    status = ap_plan(&draft, links, req);
++    if (status < 0)
++        return status;
++
++    lease = av_buffer_allocz(sizeof(*state));
++    if (!lease)
++        return AVERROR(ENOMEM);
++    state = (APPoolState *)lease->data;
++    *state = draft;
++    InitializeSRWLock(&state->lock);
++    state->tag = AP_POOL_TAG;
++    for (unsigned i = 0; i < AP_PQ_POOL_ZSCALE_LINKS; ++i) {
++        bindings[i] = av_buffer_ref(lease);
++        if (!bindings[i]) {
++            for (unsigned j = 0; j < i; ++j)
++                av_buffer_unref(&bindings[j]);
++            av_buffer_unref(&lease);
++            return AVERROR(ENOMEM);
++        }
++    }
++
++    /* No partially applied policy can survive a failed graph admission. */
++    for (unsigned i = 0; i < AP_PQ_POOL_ZSCALE_LINKS; ++i) {
++        nodes[i]->ap_windows_link = links[i];
++        nodes[i]->ap_windows_pool = bindings[i];
++        nodes[i]->ap_windows_link_index = i;
++    }
++    *stats = lease;
++    return 0;
++#else
++    (void)graph;
++    (void)req;
++    (void)stats;
++    return AVERROR(ENOSYS);
++#endif
++}
++
++int avfilter_graph_ap_windows_pool_receipt(const AVBufferRef *stats, APWindowsPoolReceipt *out)
++{
++#ifdef _WIN32
++    APPoolState *state = ap_pool_state(stats);
++    if (!state || !out || out->size != sizeof(*out) || out->abi != AP_PQ_POOL_ABI)
++        return AVERROR(EINVAL);
++    AcquireSRWLockShared(&state->lock);
++    *out = state->receipt;
++    ReleaseSRWLockShared(&state->lock);
++    return 0;
++#else
++    (void)stats;
++    (void)out;
++    return AVERROR(ENOSYS);
++#endif
++}

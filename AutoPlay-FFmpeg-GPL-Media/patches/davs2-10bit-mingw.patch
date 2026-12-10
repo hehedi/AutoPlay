@@ -1,0 +1,37 @@
+--- a/build/linux/configure
++++ b/build/linux/configure
+@@ -466,7 +466,7 @@
+             if [ "$bit_depth" -lt "8" -o "$bit_depth" -gt "10" ]; then
+                 echo "Supplied bit depth must be in range [8,10]."
+                 exit 1
+-            elif [[ "$bit_depth" = "9" || "$bit_depth" = "10" ]]; then
++            elif [[ "$bit_depth" = "9" ]]; then
+                 echo "BitDepth $bit_depth not supported currently."
+                 exit 1
+             fi
+--- a/source/common/osdep.h
++++ b/source/common/osdep.h
+@@ -178,7 +178,7 @@
+ 
+ #  define ALIGN_SHIFT           6
+ #  define ALIGN_MASK            ((1 << ALIGN_SHIFT) - 1)
+-#  define ALIGN_POINTER(p)      (p) = (uint8_t *)((intptr_t)((p) + (CACHE_LINE_SIZE - 1)) & (~(intptr_t)(CACHE_LINE_SIZE - 1)))
++#  define ALIGN_POINTER(p)      (p) = (decltype((p) + 0))(((intptr_t)(p) + (CACHE_LINE_SIZE - 1)) & (~(intptr_t)(CACHE_LINE_SIZE - 1)))
+ #  define ALIGN_BASIC(x)        (((x) + ALIGN_MASK) & (~ALIGN_MASK))
+ #  define ALIGN_16(x)           (((x) + 15) & (~15))
+ #  define ALIGN_32(x)           (((x) + 31) & (~31))
+--- a/source/common/decoder.cc
++++ b/source/common/decoder.cc
+@@ -961,9 +961,9 @@
+     if (!shift1 && sizeof(pel_t) == num_bytes_per_sample) {
+         pic->dec_frame = frame;
+         // TODO: 如下赋值前的指针需要在适当的时候（进入后续分支时）恢复
+-        pic->planes[0]  = frame->planes[0];
+-        pic->planes[1]  = frame->planes[1];
+-        pic->planes[2]  = frame->planes[2];
++        pic->planes[0]  = (uint8_t *)frame->planes[0];
++        pic->planes[1]  = (uint8_t *)frame->planes[1];
++        pic->planes[2]  = (uint8_t *)frame->planes[2];
+         pic->strides[0] = frame->i_stride[0] * num_bytes_per_sample;
+         pic->strides[1] = frame->i_stride[1] * num_bytes_per_sample;
+         pic->strides[2] = frame->i_stride[2] * num_bytes_per_sample;

@@ -1,0 +1,158 @@
+--- a/libavfilter/vf_libplacebo.c
++++ b/libavfilter/vf_libplacebo.c
+@@ -160,6 +160,8 @@
+     LibplaceboInput *inputs;
+     int nb_inputs;
+     int nb_active;
++    int dolby_enhancement;
++    int logged_dolby_layers;
+ 
+     /* settings */
+     char *out_format_string;
+@@ -516,6 +518,15 @@
+     LibplaceboContext *s = avctx->priv;
+     const AVVulkanDeviceContext *vkhwctx = NULL;
+ 
++    if (s->dolby_enhancement && (s->nb_inputs != 2 || !s->apply_dovi)) {
++        av_log(avctx, AV_LOG_ERROR, "Dolby enhancement needs exactly BL/EL inputs and RPU processing.\n");
++        return AVERROR(EINVAL);
++    }
++#if PL_API_VER < 367
++    if (s->dolby_enhancement)
++        return AVERROR(ENOSYS);
++#endif
++
+     if (s->normalize_sar && s->fit_mode != FIT_FILL) {
+         av_log(avctx, AV_LOG_WARNING, "normalize_sar has no effect when using "
+                "a fit mode other than 'fill'\n");
+@@ -910,6 +921,69 @@
+ }
+ 
+ /* Construct and emit an output frame for a given timestamp */
++/* AutoCard: pair a decoded P7 BL and EL by actual source PTS. The EL is
++ * never a second visible layer. RPU/NLQ are applied once to the base frame. */
++static int render_dolby_layers(AVFilterContext *ctx, LibplaceboInput *in,
++                              const struct pl_frame *target,
++                              const struct pl_render_params *params)
++{
++#if PL_API_VER >= 367
++    LibplaceboContext *s = ctx->priv;
++    LibplaceboInput *elin = &s->inputs[1];
++    const struct pl_frame *base = pl_frame_mix_nearest(&in->mix);
++    const struct pl_frame *el = elin->mix.num_frames ? pl_frame_mix_nearest(&elin->mix) : NULL;
++    const AVFrame *bf, *ef;
++    const AVFrameSideData *sd;
++    const AVDOVIMetadata *metadata;
++    const AVDOVIRpuDataHeader *header;
++    const AVDOVIDataMapping *mapping;
++    struct pl_dovi_metadata dovi = {0};
++    struct pl_frame composed;
++    double delta;
++    if (!base || !el || !(bf = pl_get_mapped_avframe(base)) || !(ef = pl_get_mapped_avframe(el))) {
++        av_log(ctx, AV_LOG_ERROR, "Dolby enhancement frame is missing.\n");
++        return AVERROR_INVALIDDATA;
++    }
++    if (bf->pts == AV_NOPTS_VALUE || ef->pts == AV_NOPTS_VALUE)
++        return AVERROR_INVALIDDATA;
++    delta = bf->pts * av_q2d(ctx->inputs[0]->time_base) - ef->pts * av_q2d(ctx->inputs[1]->time_base);
++    if (fabs(delta) > 0.002) {
++        av_log(ctx, AV_LOG_ERROR, "Dolby BL/EL timestamps differ by %.6f seconds.\n", delta);
++        return AVERROR_INVALIDDATA;
++    }
++    sd = av_frame_get_side_data(ef, AV_FRAME_DATA_DOVI_METADATA);
++    if (!sd) sd = av_frame_get_side_data(bf, AV_FRAME_DATA_DOVI_METADATA);
++    if (!sd || sd->size < sizeof(AVDOVIMetadata)) {
++        av_log(ctx, AV_LOG_ERROR, "Dolby BL/EL pair has no decoded RPU metadata.\n");
++        return AVERROR_INVALIDDATA;
++    }
++    metadata = (const AVDOVIMetadata *) sd->data;
++    header = av_dovi_get_header(metadata);
++    mapping = av_dovi_get_mapping(metadata);
++    if (!header->disable_residual_flag && mapping->nlq_method_idc != AV_DOVI_NLQ_LINEAR_DZ) {
++        av_log(ctx, AV_LOG_ERROR, "Dolby enhancement uses an unsupported NLQ method.\n");
++        return AVERROR(ENOSYS);
++    }
++    composed = *base;
++    composed.color = el->color;
++    pl_map_avdovi_metadata(&composed.color, &composed.repr, &dovi, metadata);
++    composed.enhancement_layer = dovi.nlq_active ? el : NULL;
++    if (!pl_render_image(in->renderer, &composed, target, params) ||
++        (pl_renderer_get_errors(in->renderer).errors & (PL_RENDER_ERR_FBO | PL_RENDER_ERR_SAMPLING))) {
++        av_log(ctx, AV_LOG_ERROR, "Dolby enhancement reconstruction failed; refusing base-only output.\n");
++        return AVERROR_EXTERNAL;
++    }
++    if (!s->logged_dolby_layers) {
++        s->logged_dolby_layers = 1;
++        av_log(ctx, AV_LOG_INFO, "Dolby dual-layer: %s, %dx%d BL + %dx%d EL.\n",
++               dovi.nlq_active ? "FEL reconstructed" : "MEL RPU applied", bf->width, bf->height, ef->width, ef->height);
++    }
++    return 0;
++#else
++    return AVERROR(ENOSYS);
++#endif
++}
++
+ static int output_frame(AVFilterContext *ctx, int64_t pts)
+ {
+     int err = 0, ok, changed = 0;
+@@ -928,6 +1002,8 @@
+     for (int i = 0; i < s->nb_inputs; i++) {
+         LibplaceboInput *in = &s->inputs[i];
+         struct pl_frame dummy;
++        if (s->dolby_enhancement && i == 1)
++            continue;
+         if (in->qstatus != PL_QUEUE_OK || !in->mix.num_frames)
+             continue;
+         const struct pl_frame *cur = pl_frame_mix_nearest(&in->mix);
+@@ -1052,6 +1128,8 @@
+     struct pl_render_params tmp_params = opts->params;
+     for (int i = 0; i < s->nb_inputs; i++) {
+         LibplaceboInput *in = &s->inputs[i];
++        if (s->dolby_enhancement && i == 1)
++            continue;
+         if (!in->renderer)
+             continue; /* input was already freed */
+         FilterLink *il = ff_filter_link(ctx->inputs[i]);
+@@ -1063,7 +1141,12 @@
+         }
+         tmp_params.skip_caching_single_frame = high_fps;
+         update_crops(ctx, in, &target, target_pts);
+-        pl_render_image_mix(in->renderer, &in->mix, &target, &tmp_params);
++        if (s->dolby_enhancement) {
++            RET(render_dolby_layers(ctx, in, &target, &tmp_params));
++        } else if (!pl_render_image_mix(in->renderer, &in->mix, &target, &tmp_params)) {
++            err = AVERROR_EXTERNAL;
++            goto fail;
++        }
+ 
+         /* Force straight output and set correct blend operator. This is
+          * required to get correct blending onto YUV target buffers. */
+@@ -1212,6 +1295,8 @@
+             out_pts = INT64_MAX;
+             for (int i = 0; i < s->nb_inputs; i++) {
+                 LibplaceboInput *in = &s->inputs[i];
++                if (s->dolby_enhancement && i == 1)
++                    continue;
+                 if (av_fifo_peek(in->out_pts, &pts, 1, 0) >= 0) {
+                     out_pts = FFMIN(out_pts, pts);
+                 } else if (!in->status) {
+@@ -1222,6 +1307,11 @@
+ 
+             if (retry) /* some inputs are incomplete */
+                 return 0;
++        }
++
++        if (s->dolby_enhancement && out_pts == INT64_MAX && s->inputs[0].status) {
++            ff_outlink_set_status(outlink, s->inputs[0].status, s->inputs[0].status_pts);
++            return 0;
+         }
+ 
+         /* Update all input queues to the chosen out_pts */
+@@ -1534,6 +1624,7 @@
+ 
+ static const AVOption libplacebo_options[] = {
+     { "inputs", "Number of inputs", OFFSET(nb_inputs), AV_OPT_TYPE_INT, {.i64 = 1}, 1, INT_MAX, .flags = STATIC },
++    {"dolby_enhancement", "Pair input0 BL with input1 EL and reconstruct Dolby P7", OFFSET(dolby_enhancement), AV_OPT_TYPE_BOOL, {.i64=0}, 0, 1, STATIC },
+     { "w", "Output video frame width",  OFFSET(w_expr), AV_OPT_TYPE_STRING, {.str = "iw"}, .flags = STATIC },
+     { "h", "Output video frame height", OFFSET(h_expr), AV_OPT_TYPE_STRING, {.str = "ih"}, .flags = STATIC },
+     { "fps", "Output video frame rate", OFFSET(fps_string), AV_OPT_TYPE_STRING, {.str = "none"}, .flags = STATIC },

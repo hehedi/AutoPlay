@@ -1,0 +1,383 @@
+diff --git a/src/include/libplacebo/colorspace.h b/src/include/libplacebo/colorspace.h
+--- a/src/include/libplacebo/colorspace.h
++++ b/src/include/libplacebo/colorspace.h
+@@ -164,6 +164,21 @@
+         float deadzone_slope;     // (2^el_bit_depth - 1) * S / 2^coef_log2_denom
+         float deadzone_threshold; // (T - S/2) / 2^coef_log2_denom
+     } nlq[3];
++
++    // Optional non-PQ signal EOTF (e.g. Dolby Vision Profile 4 BT.1886 / Gamma 2.4
++    // where AVDOVIColorMetadata.signal_eotf != 65535). When `eotf_gamma > 0` and
++    // `eotf_scale > 0`, linear light normalized to 10000 cd/m^2 is computed as
++    // `eotf_scale * pow(max(color + eotf_offset, 0.0), eotf_gamma)` instead of
++    // SMPTE ST 2084 PQ EOTF. Zero-initialized structs preserve standard PQ.
++    float eotf_gamma;
++    float eotf_scale;
++    float eotf_offset;
++
++    // Optional FEL NLQ magnitude ceiling (vdr_in_max / 2^coef_log2_denom) and
++    // EL quantization step (1 / (2^el_bit_depth - 1)). Zero-initialized structs
++    // fall back to 1.0 ceiling and 1/1023 (10-bit EL).
++    float nlq_max[3];
++    float el_lsb;
+ };
+ 
+ // Struct describing the underlying color system and representation. This
+diff --git a/src/include/libplacebo/utils/libav_internal.h b/src/include/libplacebo/utils/libav_internal.h
+--- a/src/include/libplacebo/utils/libav_internal.h
++++ b/src/include/libplacebo/utils/libav_internal.h
+@@ -22,6 +22,7 @@
+ #else
+ 
+ #include <assert.h>
++#include <math.h>
+ 
+ #include <libplacebo/utils/dolbyvision.h>
+ 
+@@ -1012,6 +1013,9 @@
+     out->nlq_active = !header->disable_residual_flag &&
+                       mapping->nlq_method_idc == AV_DOVI_NLQ_LINEAR_DZ &&
+                       !pl_avdovi_mapping_nlq_is_trivial(header, mapping);
++    out->el_lsb = 0.0f;
++    for (int c = 0; c < 3; c++)
++        out->nlq_max[c] = 0.0f;
+     if (out->nlq_active) {
+         const float el_scale = 1.0f / ((1 << header->el_bit_depth) - 1);
+         // Use double for `coef_scale_d` math to preserve numerical stability.
+@@ -1023,6 +1027,7 @@
+         // pre-fold (2^eld - 1) into slope and -0.5*S into threshold.
+         const double slope_scale_d = ((1ULL << header->el_bit_depth) - 1)
+                                    * coef_scale_d;
++        out->el_lsb = el_scale;
+         for (int c = 0; c < 3; c++) {
+             const AVDOVINLQParams *src = &mapping->nlq[c];
+             struct pl_dovi_nlq_data *dst = &out->nlq[c];
+@@ -1031,6 +1036,51 @@
+             dst->offset = el_scale * src->nlq_offset;
+             dst->deadzone_slope = slope_scale_d * S;
+             dst->deadzone_threshold = coef_scale_d * (T - 0.5 * S);
++            out->nlq_max[c] = src->vdr_in_max > 0
++                ? (float) (coef_scale_d * (double) src->vdr_in_max)
++                : 1.0f;
++        }
++    }
++
++    // Standard PQ Dolby Vision signals signal_eotf == 65535 (or 0 when unset).
++    // Profile 4 FEL carries a power-law / BT.1886 EOTF in signal_eotf (Q2.14),
++    // signal_eotf_param0 (Q14.2 gain a in cd/m^2) and signal_eotf_param1
++    // (Q0.16 black lift b), matching source_min_pq..source_max_pq.
++    out->eotf_gamma = 0.0f;
++    out->eotf_scale = 0.0f;
++    out->eotf_offset = 0.0f;
++    if (color->signal_eotf > 0 && color->signal_eotf < 65535) {
++        const double gamma = color->signal_eotf / 16384.0;
++        if (gamma >= 1.0 && gamma <= 4.0) {
++            const double min_nits = color->source_min_pq > 0
++                ? pl_hdr_rescale(PL_HDR_PQ, PL_HDR_NITS, color->source_min_pq / 4095.0f)
++                : 0.0;
++            const double max_nits = color->source_max_pq > 0
++                ? pl_hdr_rescale(PL_HDR_PQ, PL_HDR_NITS, color->source_max_pq / 4095.0f)
++                : 0.0;
++            double a_nits = 0.0;
++            double b = 0.0;
++            if (color->signal_eotf_param0 > 0) {
++                const double cand_a = color->signal_eotf_param0 / 4.0;
++                const double cand_b = color->signal_eotf_param1 / 65536.0;
++                const double peak = cand_a * pow(1.0 + cand_b, gamma);
++                if (max_nits <= 0.0 || (peak > max_nits * 0.90 && peak < max_nits * 1.10)) {
++                    a_nits = cand_a;
++                    b = cand_b;
++                }
++            }
++            if (a_nits <= 0.0) {
++                const double lw = max_nits > 0.0 ? max_nits : 100.0;
++                const double lb = (min_nits > 0.0 && min_nits < lw) ? min_nits : 0.0;
++                const double lw_inv = pow(lw, 1.0 / gamma);
++                const double lb_inv = lb > 0.0 ? pow(lb, 1.0 / gamma) : 0.0;
++                const double diff = lw_inv - lb_inv;
++                a_nits = pow(diff, gamma);
++                b = diff > 0.0 ? lb_inv / diff : 0.0;
++            }
++            out->eotf_gamma = (float) gamma;
++            out->eotf_scale = (float) (a_nits / 10000.0);
++            out->eotf_offset = (float) b;
+         }
+     }
+ }
+diff --git a/src/renderer.c b/src/renderer.c
+--- a/src/renderer.c
++++ b/src/renderer.c
+@@ -1592,6 +1592,38 @@
+ #ifdef PL_HAVE_DOVI
+ // Build a sub-shader that samples the enhancement layer planes and returns
+ // the (color-repr-normalized) EL signal.
++static bool sample_el_plane_clamped(pl_shader sh, const struct pl_sample_src *src,
++                                    float plane_valid_w, float plane_valid_h,
++                                    bool clamp_w, bool clamp_h)
++{
++    pl_fmt tex_fmt = src->tex->params.format;
++    enum pl_tex_sample_mode smode = (tex_fmt && (tex_fmt->caps & PL_FMT_CAP_LINEAR))
++        ? PL_TEX_SAMPLE_LINEAR : PL_TEX_SAMPLE_NEAREST;
++    float tex_scale = 1.0f;
++    if (tex_fmt && tex_fmt->type == PL_FMT_UINT)
++        tex_scale = 1.0f / ((1ull << tex_fmt->component_depth[0]) - 1);
++    const float tw = (float) src->tex->params.w;
++    const float th = (float) src->tex->params.h;
++    const float uv_min_x = 0.5f / tw;
++    const float uv_min_y = 0.5f / th;
++    const float uv_max_x = clamp_w ? (plane_valid_w - 0.5f) / tw : (1.0f - 0.5f / tw);
++    const float uv_max_y = clamp_h ? (plane_valid_h - 0.5f) / th : (1.0f - 0.5f / th);
++    if (!sh_require(sh, PL_SHADER_SIG_NONE, 0, 0))
++        return false;
++    ident_t el_pos = NULL_IDENT;
++    ident_t el_tex = sh_bind(sh, src->tex, src->address_mode,
++                             smode, "el_tex", &src->rect, &el_pos, NULL);
++    if (!el_tex)
++        return false;
++    GLSL("// pl_shader_sample_direct (EL padded active-crop clamp)     \n"
++         "vec2 el_uv = clamp("$", vec2(%f, %f), vec2(%f, %f));         \n"
++         "vec4 color = vec4("$") * vec4(textureLod("$", el_uv, 0.0));  \n",
++         el_pos, uv_min_x, uv_min_y, uv_max_x, uv_max_y,
++         SH_FLOAT(tex_scale), el_tex);
++    sh->output = PL_SHADER_SIG_COLOR;
++    return true;
++}
++
+ static pl_shader sample_el(struct pass_state *pass, const struct pl_frame *el)
+ {
+     pl_renderer rr = pass->rr;
+@@ -1634,7 +1666,18 @@
+     float rlx = lrx >= 1 ? roundf(lrx) : 1.0 / roundf(1.0 / lrx),
+           rly = lry >= 1 ? roundf(lry) : 1.0 / roundf(1.0 / lry);
+ 
++    // Active EL bounds inside Vulkan hardware-coded surfaces (e.g. 1920x1080 in 1920x1088).
++    // Clamping plane sample rects to the active crop avoids sampling zero-filled decoder
++    // padding rows into the bottom edge of the 4K reconstruction.
++    float el_valid_w = (el->crop.x1 > el->crop.x0) ? el->crop.x1 : (float) el_ref->params.w;
++    float el_valid_h = (el->crop.y1 > el->crop.y0) ? el->crop.y1 : (float) el_ref->params.h;
++
++    // Dolby Vision NLQ offsets (nlq_offset / (2^eld - 1)) are defined in full integer code
++    // space [0..2^eld-1], regardless of whether the EL stream carries TV/limited VUI tags.
++    // Force PL_COLOR_LEVELS_FULL before bit-depth normalization so zero-residual EL pixels
++    // (code == nlq_offset) map to el_centered == 0.0 exactly (fixing global color shift).
+     struct pl_color_repr el_repr = el->repr;
++    el_repr.levels = PL_COLOR_LEVELS_FULL;
+     float el_scale = pl_color_repr_normalize(&el_repr);
+ 
+ #pragma GLSL vec4 color = vec4(0.0), tmp;
+@@ -1648,8 +1691,10 @@
+         // chroma and layer sitings folded in, for correct alignment.
+         float rx = (float) plane->texture->params.w / el_ref->params.w,
+               ry = (float) plane->texture->params.h / el_ref->params.h;
+-        float rrx = rlx * (rx >= 1 ? roundf(rx) : 1.0 / roundf(1.0 / rx)),
+-              rry = rly * (ry >= 1 ? roundf(ry) : 1.0 / roundf(1.0 / ry));
++        float prx = rx >= 1 ? roundf(rx) : 1.0f / roundf(1.0f / rx);
++        float pry = ry >= 1 ? roundf(ry) : 1.0f / roundf(1.0f / ry);
++        float rrx = rlx * prx,
++              rry = rly * pry;
+         float sx = layer_x + plane->shift_x / rlx,
+               sy = layer_y + plane->shift_y / rly;
+ 
+@@ -1667,16 +1712,35 @@
+             },
+         };
+ 
++        float plane_valid_w = el_valid_w * prx;
++        float plane_valid_h = el_valid_h * pry;
++        const bool clamp_w = plane->texture->params.w > (int) ceilf(plane_valid_w) && plane_valid_w > 1.0f;
++        const bool clamp_h = plane->texture->params.h > (int) ceilf(plane_valid_h) && plane_valid_h > 1.0f;
++
+         PL_TRACE(rr, "EL plane %d: %dx%d -> %dx%d (EL ref %dx%d, BL ref %dx%d) "
+-                 "shift {%.3f %.3f} rect {%.3f %.3f %.3f %.3f}",
++                 "shift {%.3f %.3f} rect {%.3f %.3f %.3f %.3f} valid {%.1f %.1f}",
+                  i, plane->texture->params.w, plane->texture->params.h,
+                  pass->img.w, pass->img.h, el_ref->params.w, el_ref->params.h,
+                  ref_tex->params.w, ref_tex->params.h, sx, sy,
+-                 src.rect.x0, src.rect.y0, src.rect.x1, src.rect.y1);
++                 src.rect.x0, src.rect.y0, src.rect.x1, src.rect.y1,
++                 plane_valid_w, plane_valid_h);
+ 
+         pl_shader plane_sh = pl_dispatch_begin_ex(rr->dp, true);
+-        dispatch_sampler(pass, plane_sh, &rr->samplers_el[i], SAMPLER_PLANE,
+-                         NULL, &src);
++        // Use non-ringing direct (hardware bilinear) sampling on quantized EL residuals
++        // rather than spline36/lanczos to prevent negative-lobe ringing across nlq_offset.
++        // When Vulkan hardware-coded surfaces carry trailing padding (e.g. 1920x1088 for
++        // 1080p EL), clamp ONLY the normalized texcoord inside the shader instead of
++        // shrinking src.rect, preventing linear vertical stretch/misregistration vs 4K BL.
++        if (clamp_w || clamp_h) {
++            if (!sample_el_plane_clamped(plane_sh, &src, plane_valid_w, plane_valid_h,
++                                         clamp_w, clamp_h)) {
++                pl_dispatch_abort(rr->dp, &plane_sh);
++                pl_dispatch_abort(rr->dp, &sh);
++                return NULL;
++            }
++        } else {
++            pl_shader_sample_direct(plane_sh, &src);
++        }
+ 
+         ident_t sub = sh_subpass(sh, plane_sh);
+         pl_dispatch_abort(rr->dp, &plane_sh);
+@@ -1686,11 +1750,13 @@
+         }
+ 
+ #pragma GLSL tmp = vec4(${float: el_scale}) * $sub();
++        pl_fmt pfmt = plane->texture->params.format;
+         for (int c = 0; c < src.components; c++) {
+             int idx = plane->component_mapping[c];
+             if (idx < 0 || idx > 2)
+                 continue;
+-#pragma GLSL color[${const int: idx}] = tmp[${const int: c}];
++            int sc = pfmt ? pfmt->sample_order[c] : c;
++#pragma GLSL color[${const int: idx}] = tmp[${const int: sc}];
+         }
+     }
+ 
+diff --git a/src/shaders/colorspace.c b/src/shaders/colorspace.c
+--- a/src/shaders/colorspace.c
++++ b/src/shaders/colorspace.c
+@@ -113,12 +113,14 @@
+     if (!sh_require(sh, PL_SHADER_SIG_COLOR, 0, 0))
+         return;
+ 
+-    float offset[3], slope[3], threshold[3];
++    float offset[3], slope[3], threshold[3], max_mag[3];
+     for (int c = 0; c < 3; c++) {
+         offset[c] = data->nlq[c].offset;
+         slope[c] = data->nlq[c].deadzone_slope;
+         threshold[c] = data->nlq[c].deadzone_threshold;
+-    }
++        max_mag[c] = data->nlq_max[c] > 0.0f ? data->nlq_max[c] : 1.0f;
++    }
++    const float el_lsb_val = data->el_lsb > 0.0f ? data->el_lsb : (1.0f / 1023.0f);
+ 
+     ident_t off = sh_var(sh, (struct pl_shader_var) {
+         .var  = pl_var_vec3("nlq_offset"),
+@@ -132,16 +134,32 @@
+         .var  = pl_var_vec3("nlq_threshold"),
+         .data = threshold,
+     });
+-
+-    // LINEAR_DZ dequantization. The (2^eld - 1) factor and the -0.5*S
+-    // half-pixel correction are pre-folded into slope/threshold by
+-    // pl_map_dovi_metadata, so the per-pixel form collapses to:
+-    //   residual = sign(el_centered) * (|el_centered| * slope + threshold)
+-    // sign(0) == 0 covers the spec's rr==0 carve-out exactly.
++    ident_t nlq_ceil = sh_var(sh, (struct pl_shader_var) {
++        .var  = pl_var_vec3("nlq_max"),
++        .data = max_mag,
++    });
++
++    // LINEAR_DZ dequantization. For integer residuals |rr| >= 1, the Dolby Vision
++    // spec defines residual = sign(rr) * min((|rr| - 0.5) * S + T, vdr_in_max),
++    // with rr == 0 -> 0. Because 1080p EL is bilinearly upsampled to 4K before
++    // NLQ composition, sub-LSB interpolated values (0 < |el_centered| < el_lsb)
++    // can otherwise invert sign (when T < 0.5*S) or jump discontinuously by
++    // +(T - 0.5*S) (when T > 0.5*S), causing chroma/luma noise. Linearly
++    // interpolating [0 -> 0.5*S + T] across the first LSB matches pre-upsample
++    // dequantization at 0 and all integer |rr| >= 1 while honoring vdr_in_max
++    // and clamping the composed VDR signal into [0, 1].
+ #pragma GLSL /* sh_dovi_compose_nlq */                                  \
+     {                                                                   \
+     vec3 el_centered = $el_signal().rgb - $off;                         \
+-    color.rgb += sign(el_centered) * (abs(el_centered) * $slp + $thr);  \
++    vec3 el_abs = abs(el_centered);                                     \
++    const float el_lsb = ${float: el_lsb_val};                          \
++    vec3 mag_full = max(el_abs * $slp + $thr, vec3(0.0));               \
++    vec3 mag_unit = max(vec3(el_lsb) * $slp + $thr, vec3(0.0));         \
++    vec3 mag = mix((el_abs / el_lsb) * mag_unit, mag_full,              \
++                   step(vec3(el_lsb), el_abs));                         \
++    mag = min(mag, $nlq_ceil);                                          \
++    color.rgb = clamp(color.rgb + sign(el_centered) * mag,              \
++                      vec3(0.0), vec3(1.0));                            \
+     }
+ #endif
+ }
+@@ -153,12 +171,30 @@
+         return;
+ 
+     sh_describe(sh, "reshaping");
++    float in_lo[3] = { 0.0f, 0.0f, 0.0f };
++    float in_hi[3] = { 1.0f, 1.0f, 1.0f };
++    for (int c = 0; c < 3; c++) {
++        const struct pl_reshape_data *comp = &data->comp[c];
++        if (comp->num_pivots >= 2) {
++            in_lo[c] = comp->pivots[0];
++            in_hi[c] = comp->pivots[comp->num_pivots - 1];
++        }
++    }
++    ident_t sig_lo = sh_var(sh, (struct pl_shader_var) {
++        .var  = pl_var_vec3("reshape_lo"),
++        .data = in_lo,
++    });
++    ident_t sig_hi = sh_var(sh, (struct pl_shader_var) {
++        .var  = pl_var_vec3("reshape_hi"),
++        .data = in_hi,
++    });
+     GLSL("// pl_shader_reshape                  \n"
+          "{                                     \n"
+          "vec3 sig;                             \n"
+          "vec4 coeffs;                          \n"
+          "float s;                              \n"
+-         "sig = clamp(color.rgb, 0.0, 1.0);     \n");
++         "sig = clamp(color.rgb, "$", "$");     \n",
++         sig_lo, sig_hi);
+ 
+     float coeffs_data[8][4];
+     float mmr_packed_data[8*6][4];
+@@ -298,15 +334,8 @@
+             GLSL("} \n");
+         }
+ 
+-        ident_t lo = sh_var(sh, (struct pl_shader_var) {
+-            .var = pl_var_float("lo"),
+-            .data = &comp->pivots[0],
+-        });
+-        ident_t hi = sh_var(sh, (struct pl_shader_var) {
+-            .var = pl_var_float("hi"),
+-            .data = &comp->pivots[comp->num_pivots - 1],
+-        });
+-        GLSL("color[%d] = clamp(s, "$", "$"); \n", c, lo, hi);
++        // Reshaped VDR signal lives in [0, 1] rather than the BL input pivot range.
++        GLSL("color[%d] = clamp(s, 0.0, 1.0); \n", c);
+     }
+ 
+     GLSL("} \n");
+@@ -463,12 +492,31 @@
+             .data = PL_TRANSPOSE_3X3(dovi_lms2rgb.m),
+         });
+ 
+-        // PQ EOTF
+-        GLSL("color.rgb = pow(max(color.rgb, 0.0), vec3(1.0/%f));   \n"
+-             "color.rgb = max(color.rgb - vec3(%f), 0.0)            \n"
+-             "             / (vec3(%f) - vec3(%f) * color.rgb);     \n"
+-             "color.rgb = pow(color.rgb, vec3(1.0/%f));             \n",
+-             PQ_M2, PQ_C1, PQ_C2, PQ_C3, PQ_M1);
++        if (repr->dovi && repr->dovi->eotf_gamma > 0.0f && repr->dovi->eotf_scale > 0.0f) {
++            // Non-PQ Dolby Vision signal EOTF (e.g. Profile 4 BT.1886 / Gamma 2.4)
++            // producing absolute linear light normalized to 10000 cd/m^2.
++            ident_t eotf_gamma = sh_var(sh, (struct pl_shader_var) {
++                .var = pl_var_float("dovi_eotf_gamma"),
++                .data = &repr->dovi->eotf_gamma,
++            });
++            ident_t eotf_scale = sh_var(sh, (struct pl_shader_var) {
++                .var = pl_var_float("dovi_eotf_scale"),
++                .data = &repr->dovi->eotf_scale,
++            });
++            ident_t eotf_offset = sh_var(sh, (struct pl_shader_var) {
++                .var = pl_var_float("dovi_eotf_offset"),
++                .data = &repr->dovi->eotf_offset,
++            });
++            GLSL("color.rgb = vec3("$") * pow(max(color.rgb + vec3("$"), 0.0), vec3("$")); \n",
++                 eotf_scale, eotf_offset, eotf_gamma);
++        } else {
++            // PQ EOTF
++            GLSL("color.rgb = pow(max(color.rgb, 0.0), vec3(1.0/%f));   \n"
++                 "color.rgb = max(color.rgb - vec3(%f), 0.0)            \n"
++                 "             / (vec3(%f) - vec3(%f) * color.rgb);     \n"
++                 "color.rgb = pow(color.rgb, vec3(1.0/%f));             \n",
++                 PQ_M2, PQ_C1, PQ_C2, PQ_C3, PQ_M1);
++        }
+         // LMS matrix
+         GLSL("color.rgb = "$" * color.rgb; \n", mat);
+         // PQ OETF

@@ -1,0 +1,90 @@
+diff --git a/libavfilter/vf_tonemap.c b/libavfilter/vf_tonemap.c
+index 4d37e46..6a86edf 100644
+--- a/libavfilter/vf_tonemap.c
++++ b/libavfilter/vf_tonemap.c
+@@ -62,6 +62,7 @@ typedef struct TonemapContext {
+     const AVLumaCoefficients *coeffs;
+     uint64_t pq_inplace, pq_copied, pq_denied_side, pq_rejected;
+     int pq_inplace_required;
++    int pq_mobius_coeff_cache;
+ } TonemapContext;
+ 
+ static av_cold int init(AVFilterContext *ctx)
+@@ -108,9 +109,41 @@ static float mobius(float in, float j, double peak)
+     return (b * b + 2.0f * b * j + j * j) / (b - a) * (in + a) / (in + b);
+ }
+ 
++/* A slice/job owns this state for one frame only. No state is shared with
++ * another slice or retained across frames/peak changes. */
++typedef struct MobiusCoeffCache {
++    int valid;
++    float a, b, norm;
++} MobiusCoeffCache;
++
++static float mobius_cached(float in, float j, double peak,
++                           MobiusCoeffCache *cache)
++{
++    /* Keep the original early return: do not evaluate coefficients for a
++     * slice unless a pixel reaches the original non-returning branch. */
++    if (in <= j)
++        return in;
++
++    if (!cache->valid) {
++        float a, b;
++
++        /* Preserve the original mixed float/double expressions and float
++         * assignment points. Do not contract, reassociate or use reciprocals. */
++        a = -j * j * (peak - 1.0f) / (j * j - 2.0f * j + peak);
++        b = (j * j - 2.0f * j * peak + peak) / FFMAX(peak - 1.0f, 1e-6);
++        cache->a = a;
++        cache->b = b;
++        cache->norm = (b * b + 2.0f * b * j + j * j) / (b - a);
++        cache->valid = 1;
++    }
++
++    return cache->norm * (in + cache->a) / (in + cache->b);
++}
++
+ #define MIX(x,y,a) (x) * (1 - (a)) + (y) * (a)
+ static void tonemap(TonemapContext *s, AVFrame *out, const AVFrame *in,
+-                    const AVPixFmtDescriptor *desc, int x, int y, double peak)
++                    const AVPixFmtDescriptor *desc, int x, int y, double peak,
++                    MobiusCoeffCache *cache)
+ {
+     int map[3] = { desc->comp[0].plane, desc->comp[1].plane, desc->comp[2].plane };
+     const float *r_in = (const float *)(in->data[map[0]] + x * desc->comp[map[0]].step + y * in->linesize[map[0]]);
+@@ -163,7 +196,8 @@ static void tonemap(TonemapContext *s, AVFrame *out, const AVFrame *in,
+         sig = sig / (sig + s->param) * (peak + s->param) / peak;
+         break;
+     case TONEMAP_MOBIUS:
+-        sig = mobius(sig, s->param, peak);
++        sig = cache ? mobius_cached(sig, s->param, peak, cache)
++                    : mobius(sig, s->param, peak);
+         break;
+     }
+ 
+@@ -190,10 +224,15 @@ static int tonemap_slice(AVFilterContext *ctx, void *arg, int jobnr, int nb_jobs
+     const int slice_start = ff_slice_pos(in->height, jobnr, nb_jobs);
+     const int slice_end = ff_slice_pos(in->height, jobnr + 1, nb_jobs);
+     double peak = td->peak;
++    MobiusCoeffCache coefficients = { 0 };
++    /* param is not runtime-adjustable; j and this frame's peak remain fixed
++     * for the job. All algorithms share the existing pixel implementation. */
++    MobiusCoeffCache *cache = s->pq_mobius_coeff_cache &&
++                             s->tonemap == TONEMAP_MOBIUS ? &coefficients : NULL;
+ 
+     for (int y = slice_start; y < slice_end; y++)
+         for (int x = 0; x < out->width; x++)
+-            tonemap(s, out, in, desc, x, y, peak);
++            tonemap(s, out, in, desc, x, y, peak, cache);
+ 
+     return 0;
+ }
+@@ -317,6 +356,7 @@ static int filter_frame(AVFilterLink *link, AVFrame *in)
+ #define OFFSET(x) offsetof(TonemapContext, x)
+ #define FLAGS AV_OPT_FLAG_VIDEO_PARAM | AV_OPT_FLAG_FILTERING_PARAM
+ static const AVOption tonemap_options[] = {
++    { "pq_mobius_coeff_cache", "cache scalar Mobius coefficients within each slice", OFFSET(pq_mobius_coeff_cache), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },
+     { "inplace_required", "require exclusive reusable linear float input", OFFSET(pq_inplace_required), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },
+     { "tonemap",      "tonemap algorithm selection", OFFSET(tonemap), AV_OPT_TYPE_INT, {.i64 = TONEMAP_NONE}, TONEMAP_NONE, TONEMAP_MAX - 1, FLAGS, .unit = "tonemap" },
+     {     "none",     0, 0, AV_OPT_TYPE_CONST, {.i64 = TONEMAP_NONE},              0, 0, FLAGS, .unit = "tonemap" },

@@ -1,0 +1,67 @@
+diff --git a/fftools/ffmpeg_mux_init.c b/fftools/ffmpeg_mux_init.c
+--- a/fftools/ffmpeg_mux_init.c
++++ b/fftools/ffmpeg_mux_init.c
+@@ -3287,6 +3287,30 @@
+     return mux;
+ }
+ 
++#ifdef _WIN32
++static int autocard_preview_raw_pipe(const Muxer *mux, const char *filename)
++{
++    const OutputFile *of = &mux->of;
++    const char *name;
++
++    return !strcmp(mux->fc->oformat->name, "rawvideo") &&
++           of->nb_streams == 1 && of->streams[0]->enc &&
++           of->streams[0]->enc->enc_ctx->codec_id == AV_CODEC_ID_RAWVIDEO &&
++           av_stristart(filename, "\\\\.\\pipe\\autocard-preview-", &name) && *name;
++}
++
++static int autocard_preview_direct_requested(AVFormatContext *oc, const AVDictionary *options)
++{
++    const AVDictionaryEntry *entry = av_dict_get(options, "avioflags", NULL, 0);
++    const AVOption *option = av_opt_find(oc, "avioflags", NULL, 0, 0);
++    int flags = 0;
++
++    return entry && *entry->value && option &&
++           av_opt_eval_flags(oc, option, entry->value, &flags) >= 0 &&
++           (flags & AVIO_FLAG_DIRECT);
++}
++#endif
++
+ int of_open(const OptionsContext *o, const char *filename, Scheduler *sch)
+ {
+     Muxer *mux;
+@@ -3390,14 +3414,31 @@
+         if (err < 0)
+             return err;
+ 
++        int io_flags = AVIO_FLAG_WRITE;
++#ifdef _WIN32
++        const int raw_preview = autocard_preview_raw_pipe(mux, filename);
++        const int direct_requested = raw_preview && autocard_preview_direct_requested(oc, mux->opts);
++        if (direct_requested) {
++            char *enabled = getenv_utf8("AUTOCARD_FFMPEG_MUX_DIRECT");
++            if (enabled && !strcmp(enabled, "1"))
++                io_flags |= AVIO_FLAG_DIRECT;
++            freeenv_utf8(enabled);
++        }
++#endif
+         /* open the file */
+-        if ((err = avio_open2(&oc->pb, filename, AVIO_FLAG_WRITE,
++        if ((err = avio_open2(&oc->pb, filename, io_flags,
+                               &oc->interrupt_callback,
+                               &mux->opts)) < 0) {
+             av_log(mux, AV_LOG_FATAL, "Error opening output %s: %s\n",
+                    filename, av_err2str(err));
+             return err;
+         }
++#ifdef _WIN32
++        if (raw_preview)
++            av_log(mux, AV_LOG_VERBOSE,
++                   "AUTOCARD_RAW_PIPE_AVIO phase=open output=%d requested=%d enabled=%d direct=%d\n",
++                   of->index, direct_requested, !!(io_flags & AVIO_FLAG_DIRECT), oc->pb->direct);
++#endif
+     } else if (strcmp(oc->oformat->name, "image2")==0 && !av_filename_number_test(filename)) {
+         err = assert_file_overwrite(filename);
+         if (err < 0)
