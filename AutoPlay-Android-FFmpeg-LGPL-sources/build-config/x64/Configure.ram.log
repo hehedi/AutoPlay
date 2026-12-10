@@ -1,0 +1,107 @@
+install prefix            /usr/local
+source path               /mnt/autosd/autoSD/artifacts/android/hevc-native/ram-compile/ffmpeg-9.0.2
+C compiler                /mnt/autosd/autoSD/artifacts/android/hevc-native/ram-compile/llvm-linux/toolchain/usr/lib/llvm-20/bin/clang --target=x86_64-linux-android28 --sysroot=/mnt/autosd/autoSD/artifacts/android/hevc-native/ram-compile/ndk/sysroot -resource-dir=/mnt/autosd/autoSD/artifacts/android/hevc-native/ram-compile/ndk/lib/clang/21
+C library                 bionic
+host C compiler           /usr/bin/gcc
+host C library            glibc
+ARCH                      x86 (generic)
+big-endian                no
+runtime cpu detection     yes
+standalone assembly       yes
+x86 assembler             /usr/bin/nasm
+MMX enabled               yes
+MMXEXT enabled            yes
+SSE enabled               yes
+SSSE3 enabled             yes
+AESNI enabled             yes
+CLMUL enabled             yes
+AVX enabled               yes
+AVX2 enabled              yes
+AVX-512 enabled           yes
+AVX-512ICL enabled        yes
+XOP enabled               yes
+FMA3 enabled              yes
+FMA4 enabled              yes
+i686 features enabled     yes
+CMOV is fast              yes
+EBX available             yes
+EBP available             yes
+debug symbols             no
+strip symbols             no
+optimize for size         no
+optimizations             yes
+static                    no
+shared                    yes
+network support           no
+threading support         pthreads
+safe bitstream reader     yes
+texi2html enabled         no
+perl enabled              yes
+pod2man enabled           yes
+makeinfo enabled          no
+makeinfo supports HTML    no
+experimental features     yes
+xmllint enabled           no
+
+External libraries:
+iconv                   zlib
+
+External libraries providing hardware acceleration:
+
+Libraries:
+avcodec                 avutil                  swscale
+avformat                swresample
+
+Programs:
+
+Enabled decoders:
+aac                     mjpeg                   pcm_s32le
+aac_latm                mlp                     pcm_u8
+ac3                     movtext                 pgssub
+ac3_fixed               mp3                     prores
+alac                    mpeg2video              ssa
+ass                     mpeg4                   subrip
+dca                     opus                    text
+dnxhd                   pcm_bluray              truehd
+dvbsub                  pcm_dvd                 vc1
+dvdsub                  pcm_f32le               vorbis
+eac3                    pcm_s16be               vp8
+flac                    pcm_s16le               vp9
+h263                    pcm_s24be               webvtt
+h264                    pcm_s24le
+hevc                    pcm_s32be
+
+Enabled encoders:
+
+Enabled hwaccels:
+
+Enabled parsers:
+aac                     h264                    mpegvideo
+aac_latm                hevc                    opus
+ac3                     mlp                     vorbis
+dca                     mpeg4video              vp8
+flac                    mpegaudio               vp9
+
+Enabled demuxers:
+ass                     mov                     mxf
+avi                     mpegps                  srt
+flv                     mpegts                  webvtt
+matroska                mpegvideo
+
+Enabled muxers:
+
+Enabled protocols:
+
+Enabled filters:
+
+Enabled bsfs:
+dca_core                hevc_mp4toannexb        vp9_superframe_split
+h264_mp4toannexb        truehd_core
+
+Enabled indevs:
+
+Enabled outdevs:
+
+License: LGPL version 2.1 or later
+
+WARNING: pkg-config not found, library detection may fail.

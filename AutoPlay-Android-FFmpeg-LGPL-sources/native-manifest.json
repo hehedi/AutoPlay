@@ -1,0 +1,220 @@
+{
+  "ffmpeg": "9.0.2",
+  "license": "LGPL-2.1-or-later",
+  "correspondingSource": "ffmpeg-9.0.2.tar.xz",
+  "sourceSha256": "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e",
+  "sourcePatches": [],
+  "decoder": "hevc,h264,mpeg2video,mpeg4,vp8,vp9,prores,dnxhd,mjpeg,vc1,aac,aac_latm,ac3,ac3_fixed,eac3,truehd,mlp,dca,flac,opus,mp3,vorbis,alac,pcm_bluray,pcm_dvd,pcm_s16be,pcm_s16le,pcm_s24be,pcm_s24le,pcm_s32be,pcm_s32le,pcm_f32le,pcm_u8,dvdsub,pgssub,dvbsub,subrip,ass,ssa,webvtt,movtext,text",
+  "licenseSha256": {
+    "COPYING.LGPLv2.1": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
+    "LICENSE.md": "2e1d16c72fd74e12063776371da757322f8b77589386532f4fd8634bde7de1af"
+  },
+  "compiler": "Ubuntu Clang/LLD 20.1.2 for FFmpeg and Android NDK r30 Clang for bridge",
+  "androidNdk": "r30 30.0.16248370",
+  "ndkWindowsArchiveSha1": "9bf167a1985fa7d4a036186b78f702eab9179408",
+  "bridgeSourceSha256": "92bc4fbc10aa43b12bc60e44c440b5e56e97cd34226f9b0c45a03cbe268ae5a2",
+  "libraries": [
+    {
+      "abi": "x64",
+      "apkEntry": "lib/x86_64/libautoplay_hevc.so",
+      "file": "x64/libautoplay_hevc.so",
+      "sha256": "8a4516c699d66037f3e2fd0c4cfb77451fbade6db5156e3ca3e854aa5712fa4a",
+      "bytes": 72632,
+      "needed": [
+        "libavformat.so",
+        "libavcodec.so",
+        "libavutil.so",
+        "libswscale.so",
+        "libswresample.so",
+        "libandroid.so",
+        "libnativewindow.so",
+        "libm.so",
+        "libdl.so",
+        "libc.so"
+      ],
+      "elfLoadAlign": 16384,
+      "androidApi": 28
+    },
+    {
+      "abi": "x64",
+      "apkEntry": "lib/x86_64/libavcodec.so",
+      "file": "x64/libavcodec.so",
+      "sha256": "d10a0c6261dc3ee57357c0c639097fed1d03eb992d70943838d9ba528396f585",
+      "bytes": 7157536,
+      "needed": [
+        "libswresample.so",
+        "libavutil.so",
+        "libm.so",
+        "libc.so"
+      ],
+      "elfLoadAlign": 16384,
+      "androidApi": 28
+    },
+    {
+      "abi": "x64",
+      "apkEntry": "lib/x86_64/libavutil.so",
+      "file": "x64/libavutil.so",
+      "sha256": "b712a5d9db2401da1a4a1a9bbf18f911a58fb81250e0579fd9b47490d8d422b6",
+      "bytes": 844528,
+      "needed": [
+        "libm.so",
+        "libc.so"
+      ],
+      "elfLoadAlign": 16384,
+      "androidApi": 28
+    },
+    {
+      "abi": "x64",
+      "apkEntry": "lib/x86_64/libswscale.so",
+      "file": "x64/libswscale.so",
+      "sha256": "6ff92d0fbf2ec999b35a0590c2f2d162bc4259aa0b88cdebd7a6cc9575009771",
+      "bytes": 1617640,
+      "needed": [
+        "libavutil.so",
+        "libm.so",
+        "libc.so"
+      ],
+      "elfLoadAlign": 16384,
+      "androidApi": 28
+    },
+    {
+      "abi": "x64",
+      "apkEntry": "lib/x86_64/libswresample.so",
+      "file": "x64/libswresample.so",
+      "sha256": "99f94205f1dbe88ccef53dbb94c3545433ae4087d4decc3dac881718c2f3b69e",
+      "bytes": 134168,
+      "needed": [
+        "libavutil.so",
+        "libm.so",
+        "libc.so"
+      ],
+      "elfLoadAlign": 16384,
+      "androidApi": 28
+    },
+    {
+      "abi": "x64",
+      "apkEntry": "lib/x86_64/libavformat.so",
+      "file": "x64/libavformat.so",
+      "sha256": "06c11a0a4e55468980293872040778fc409b3f6e5fce9f4461ef3253ea3fbcad",
+      "bytes": 677960,
+      "needed": [
+        "libavcodec.so",
+        "libavutil.so",
+        "libm.so",
+        "libz.so",
+        "libc.so"
+      ],
+      "elfLoadAlign": 16384,
+      "androidApi": 28
+    },
+    {
+      "abi": "arm64",
+      "apkEntry": "lib/arm64-v8a/libautoplay_hevc.so",
+      "file": "arm64/libautoplay_hevc.so",
+      "sha256": "a9ed1c8c20781e53eb7412413d00b7826105d57c218951785583613733437caf",
+      "bytes": 66376,
+      "needed": [
+        "libavformat.so",
+        "libavcodec.so",
+        "libavutil.so",
+        "libswscale.so",
+        "libswresample.so",
+        "libandroid.so",
+        "libnativewindow.so",
+        "libm.so",
+        "libdl.so",
+        "libc.so"
+      ],
+      "elfLoadAlign": 16384,
+      "androidApi": 28
+    },
+    {
+      "abi": "arm64",
+      "apkEntry": "lib/arm64-v8a/libavcodec.so",
+      "file": "arm64/libavcodec.so",
+      "sha256": "45be42036bbcff0988c755ed337231e9d9aa4f4161c2c741da0a8d09a3964fbf",
+      "bytes": 4810808,
+      "needed": [
+        "libswresample.so",
+        "libavutil.so",
+        "libm.so",
+        "libc.so"
+      ],
+      "elfLoadAlign": 16384,
+      "androidApi": 28
+    },
+    {
+      "abi": "arm64",
+      "apkEntry": "lib/arm64-v8a/libavutil.so",
+      "file": "arm64/libavutil.so",
+      "sha256": "e4af7d00ff829f40f5965dc09377ce9e9d1813d8c42a9a68a2876a4608243d7f",
+      "bytes": 694208,
+      "needed": [
+        "libm.so",
+        "libc.so"
+      ],
+      "elfLoadAlign": 16384,
+      "androidApi": 28
+    },
+    {
+      "abi": "arm64",
+      "apkEntry": "lib/arm64-v8a/libswscale.so",
+      "file": "arm64/libswscale.so",
+      "sha256": "1fb423bf3b75155322eb750631f69cd391b009a07e2cbbb1a9f80317ca20e97e",
+      "bytes": 1197344,
+      "needed": [
+        "libavutil.so",
+        "libm.so",
+        "libc.so"
+      ],
+      "elfLoadAlign": 16384,
+      "androidApi": 28
+    },
+    {
+      "abi": "arm64",
+      "apkEntry": "lib/arm64-v8a/libswresample.so",
+      "file": "arm64/libswresample.so",
+      "sha256": "279e9aa43dca911f37c44bee08a3557c5b68eebbaad0bab860a648d8c71f6386",
+      "bytes": 92992,
+      "needed": [
+        "libavutil.so",
+        "libm.so",
+        "libc.so"
+      ],
+      "elfLoadAlign": 16384,
+      "androidApi": 28
+    },
+    {
+      "abi": "arm64",
+      "apkEntry": "lib/arm64-v8a/libavformat.so",
+      "file": "arm64/libavformat.so",
+      "sha256": "e87caefe9c6d0f4cfb6372586ccdc851befe065cdf3f0c9ea6b4aebe592ce8ba",
+      "bytes": 644576,
+      "needed": [
+        "libavcodec.so",
+        "libavutil.so",
+        "libm.so",
+        "libz.so",
+        "libc.so"
+      ],
+      "elfLoadAlign": 16384,
+      "androidApi": 28
+    }
+  ],
+  "demuxers": [
+    "mov",
+    "matroska",
+    "mxf",
+    "mpegts",
+    "mpegps",
+    "mpegvideo",
+    "avi",
+    "flv",
+    "srt",
+    "webvtt",
+    "ass"
+  ],
+  "dvdSubtitlePaletteRanges": true,
+  "softwareAudioBridge": true,
+  "mediaBridgeSourceSha256": "aa87bc2a0426107dad50726d7d04ad98085a28566f5193042ba6ac4dfc609ef9"
+}
