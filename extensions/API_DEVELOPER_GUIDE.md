@@ -1,5 +1,7 @@
 # AutoCard / AutoPlay / AutoLibrary 开放 API 与插件开发指南
 
+**语言 / Language：** **简体中文** | [English](API_DEVELOPER_GUIDE.en.md)
+
 > 适用版本：**1.18.5**（.NET 10.0 / SDK `10.0.400` · Avalonia `12.1.2` · FluentAvalonia `3.1.0` · Jint `4.17.0`）
 >
 > 配套契约与示例：[OpenAPI (v1.2.0)](openapi.json) · [插件包 Schema](package.schema.json) · [元数据字段 Schema](metadata.schema.json) · [工具箱清单 Schema](toolbox-manifest.schema.json) · [可运行示例](examples/README.md)
@@ -1050,7 +1052,8 @@ AutoCard 在进入工具箱页面时扫描 `<安装目录>/tools/toolbox/`（**�
 
 ## 十二、相关文档、契约与源码索引
 
-- **专项文档**：
+- **专项文档与英文版**：
+  - [英文完整开发指南（English Guide）](API_DEVELOPER_GUIDE.en.md) · [英文入口（README.en.md）](README.en.md)
   - [插件体系入口速览（README）](README.md)
   - [实时歌词 API 详解](LYRIC_API.md)
   - [JavaScript 提供方 API v2 详解](SCRIPT_API_V2.md)

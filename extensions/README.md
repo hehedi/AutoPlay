@@ -1,6 +1,8 @@
 # AutoCard / AutoPlay / AutoLibrary 开放接口与插件文档
 
-> **主开发指南（推荐从这里开始）**：[AutoCard / AutoPlay / AutoLibrary 开放 API 与插件开发指南](API_DEVELOPER_GUIDE.md)
+**语言 / Language：** **简体中文** | [English](README.en.md)
+
+> **主开发指南（推荐从这里开始）**：[简体中文版](API_DEVELOPER_GUIDE.md) · [English Version](API_DEVELOPER_GUIDE.en.md)
 
 这里放的是 AutoCard 套件（宿主版本 **1.18.5**，.NET 10 / Avalonia 12.1.2 / FluentAvalonia 3.1.0）全部对外开放的接口文档、JSON Schema 和可运行样例。不管你是想自己写插件，还是准备把文档交给 AI 助手帮你生成代码，都可以从这里直接挑对应的材料。
 
@@ -8,7 +10,8 @@
 
 | 文件 | 里面有什么 |
 | --- | --- |
-| [API_DEVELOPER_GUIDE.md](API_DEVELOPER_GUIDE.md) | **完整一站式开放指南**：覆盖 v1～v4 插件包、20 条回环 HTTP/SSE 端点、多模态推理 HTTP API、AutoCard 工具箱 API v2.0、免代码定制、以及用 AI 协助开发插件的提示词与避坑清单 |
+| [API_DEVELOPER_GUIDE.md](API_DEVELOPER_GUIDE.md) | **完整一站式开放指南（简体中文）**：覆盖 v1～v4 插件包、20 条回环 HTTP/SSE 端点、多模态推理 HTTP API、AutoCard 工具箱 API v2.0、免代码定制、以及用 AI 协助开发插件的提示词与避坑清单 |
+| [API_DEVELOPER_GUIDE.en.md](API_DEVELOPER_GUIDE.en.md) | **Complete Open API & Plugin Development Guide (English)** |
 | [LYRIC_API.md](LYRIC_API.md) | 实时歌词与逐字进度回环接口详解（适合做桌面歌词、状态栏歌词） |
 | [SCRIPT_API_V2.md](SCRIPT_API_V2.md) | JavaScript 在线元数据与歌词源（API v2 / Jint 沙箱）详解 |
 | [provider-mapping.md](provider-mapping.md) | 常见影视/动漫/音乐站点到 58 个编辑性元数据字段的映射参考 |
