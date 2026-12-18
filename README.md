@@ -8,9 +8,11 @@
 
 [发布与下载](../../releases) · [AutoCard](https://github.com/hehedi/AutoCard) · [AutoLibrary](https://github.com/hehedi/AutoLibrary) · [关联软件](#related-apps) · [图文介绍](https://www.bilibili.com/opus/1261109162464509972) · [授权条款](LICENSE)
 
-免费使用 ·  Windows / Linux / macOS · 多语言
+免费 ·  Windows / Linux / macOS / [Mobile](https://github.com/hehedi/AutoPlay-Mobile) · 多语言
 
-AutoPlay 是一款本地媒体播放器。除了常见音视频与图片，也能直接打开多种电影摄影机原片、专业图像序列、相机 RAW、Live Photo 和 PSD 文件，内置 HDR 映射、LUT 预览、逐帧定位、A/B 对比与音画波形图表。
+AutoPlay 是一款跨平台专业播放器。除了常见音视频与图片，也能直接打开多种电影摄影机原片、专业图像序列、相机 RAW、Live Photo 和 PSD 文件，内置 HDR 映射、LUT 预览、逐帧定位、A/B 对比与音画波形图表等专业功能，全平台功能统一。
+
+提供开放API供开放各类插件，软件内也自带插件供参考使用：[查看API开放手册](https://github.com/hehedi/AutoPlay/tree/main/extensions)
 
 可独立安装运行，也可搭配 AutoCard 导卡流程、AutoLibrary 资产库使用。
 
