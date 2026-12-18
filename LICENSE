@@ -1,69 +1,124 @@
 一键播放（AutoPlay）、一键导卡（AutoCard）与媒体资产库（AutoLibrary）软件使用许可
 Copyright © 2026 hehedi. All Rights Reserved.
 
-本软件免费使用、闭源发布。本许可适用于一键播放（AutoPlay，含桌面端与移动端）、一键导卡（AutoCard）、媒体资产库（AutoLibrary）中作者自有的程序、插件、资源和文档（以下统称“本软件”）；软件所含第三方组件按第 4 条处理。
+请在下载、安装、复制或使用本软件前仔细阅读本许可（特别是以【重要提示】标注的责任与数据安全条款）。
 
-1. 免费使用
-任何个人、团队和组织均可免费安装、运行和使用本软件，可用于个人娱乐、学习教学、拍摄审阅、素材管理及合法商业工作，无设备数量与使用场景限制。
-使用本软件不会改变你对自身拍摄素材、媒体文件、项目及输出作品原有的权利归属。
+本软件免费使用、闭源发布。本许可适用于以下产品中由作者 hehedi 自有的程序、随附官方插件、界面资源和文档（以下统称“本软件”）：
+- 一键播放（AutoPlay，含桌面端与移动端）
+- 一键导卡（AutoCard）
+- 媒体资产库（AutoLibrary，含 AutoLibrary.Server 及 Linux / Docker 服务端）
+- 配套诊断工具（AutoBug）
+
+本许可不适用于：（1）本软件包含、链接或调用的第三方组件（按第 4 条处理）；（2）随配套开源仓库（如 AutoPlay-LGPL-Source、AutoPlay-GPL-Media）公开发布的开源代码（按各仓库对应开源许可证处理）；（3）由用户自行安装或编写的第三方社区插件、脚本、主题与滤镜。
+
+1. 免费使用与合法性
+1.1 免费许可：在遵守本许可的前提下，任何个人、团队、学校、机构和企业均可免费安装、运行和使用本软件，可用于个人娱乐、学习教学、拍摄审阅、素材管理及合法商业工作，无设备数量与使用场景限制，亦允许在组织内部向成员或员工免费部署。
+1.2 作品归属：使用本软件不会改变你对自身拍摄素材、媒体文件、项目及输出作品原有的权利归属。
+1.3 合法使用：你须自行确保对访问、复制、播放、转码、管理或分享的媒体内容拥有合法权利，并遵守适用法律法规。本许可不授予你对他人受版权保护内容的任何权利，也不授权你绕过数字版权管理（DRM）或技术保护措施。
+1.4 第三方在线服务：本软件的部分可选功能可能连接第三方在线服务或接口（如元数据、歌词、字幕、网络电台、AI 查询等）。相关服务、API 密钥及返回内容由对应提供方负责，你须自行遵守其服务条款。
 
 2. 免费分发
-在分发软件时，请勿附带第三方组件
-你可以自由复制、镜像、分享、转发或重新打包分发本软件，前提是分发行为本身必须完全免费——不得出售、出租本软件（含修改版或打包合集），也不得将其作为付费商品、付费会员权益或捆绑收费项目变相牟利。
-分发未修改的原版时，请保留原有的版权声明与本许可文件。
-如果你觉得好用，请分享给他人，但请带上作者署名(by hehedi)
+2.1 推荐方式：欢迎向他人推荐本软件。为确保用户获取安全、完整且最新版本的软件并符合第三方协议，分享时强烈建议直接提供官方发布页面链接。
+2.2 允许的免费分发：在严格遵守本条与第 4 条的前提下，你可以免费复制、镜像、转发或分享本软件（作者自有部分）的未修改副本。
+2.3 禁止收费牟利：上述分发行为必须完全免费。你不得出售、出租、出借本软件（含任何包含本软件的打包合集或衍生分发），也不得通过付费商品、付费会员/VIP 下载门槛、付费网盘提取码、强制付费解锁、或捆绑入收费软件/课程/设备销售等方式直接或变相牟利。
+    （说明：接受完全自愿、无附加条件且不作为获取或使用本软件前提的捐赠/赞助，以及组织内部向员工免费部署，不视为违反本条。）
+2.4 禁止擅自附带第三方专有组件：在对外分发或重新打包本软件时，未经相关权利人单独书面授权，你不得附带、拆出或二次分发任何第三方专有组件（详见第 4.2 条）。如你同时分发第三方开源组件，须自行完整履行其各自开源许可证义务（详见第 4.3 条）。
+2.5 保留声明与署名：分发本软件时，须完整保留原有的版权声明、作者署名（by hehedi）、本许可文本及随附的第三方权利声明，不得删除、篡改、隐藏或伪造。
+2.6 对开源组件独立分发的说明：本条关于禁止收费的限制仅适用于本软件（作者自有部分）以及包含本软件的整体分发，不限制任何人依据 GPL、LGPL 或其他开源许可证对相应开源组件本身进行独立分发（包括其原许可证允许的收费行为）。
 
-3. 修改与闭源说明
-本软件不开源：作者不公开源代码。
-在遵守第 2 条（免费分发）与第 4 条（第三方组件规则）的前提下，你可以自行对本软件作者自有的部分进行修改、定制、扩展或二次打包。
-若你对外分发经过修改、精简或重新打包的版本，须在显著位置注明“非官方修改版”，不得冒充原作者或官方发布，也不得暗示该修改版获得原作者认可。由修改版产生的一切问题与责任，均由修改者或分发者自行承担。
+3. 闭源说明、修改限制与扩展开发
+3.1 闭源状态：本软件不开源，作者不向你公开本软件自有部分的源代码。
+3.2 禁止修改与逆向：未经作者事先书面许可，你不得对本软件作者自有的闭源二进制程序、动态库或官方签名插件进行修改、打补丁、反编译、反汇编、逆向工程、绕过完整性/签名校验，或将其改名后重新打包发布；但以下情形除外：
+    （a）适用法律明确强制允许的范围；
+    （b）为调试你自行修改的 LGPL 开源库、在相应 LGPL 许可证（如 LGPL-3.0 第 4 条、LGPL-2.1 第 6 条）要求范围内对组合作品进行的必要修改与逆向工程。
+3.3 允许的扩展开发：在遵守官方扩展规范及本许可的前提下，你可以自由编写、使用和分享第三方插件、主题、脚本、翻译或自定义配置（如通过公开扩展 API）。你独立创作的扩展代码的权利归你所有，但不得冒充官方插件或暗示获得作者认可。
+3.4 非官方精简或重打包版本：如你仅在遵守第 2 条与第 4 条的前提下对外分发合法精简（例如移除第三方专有组件）或重新打包的本软件分发包，须在显著位置注明“非官方重新打包/精简版”及修改说明，不得修改作者自有二进制文件，不得以官方名称或标识作为主发布身份，亦不得暗示获得原作者认可。由此产生的一切问题与责任，均由分发者自行承担。
 
 4. 第三方组件
-再次提醒在分发软件时，请勿附带任何第三方组件
-本软件包含或调用的 FFmpeg 等开源组件，以及摄影机原片解码 SDK、音频驱动 SDK、字体等第三方专有组件，其权利归各自权利人所有，严格按其各自的许可证或授权协议执行。
-就第三方组件而言，其各自协议优先于本许可适用：本许可不限制开源组件协议已授予你的复制、修改、替换或再分发权利，但也不授予你超越第三方专有组件原协议的修改、逆向、单独抽离或再分发权利。具体组件清单及许可文本请查阅软件“关于”页面及随附的第三方许可文件。
+4.1 权利归属与优先效力：本软件包含、链接或调用的第三方开源组件与第三方专有组件，其著作权、专利权、商标权及其他权利归各自权利人所有，严格受其各自许可证或授权协议约束。就第三方组件而言，如其各自协议与本许可存在冲突，以其各自协议为准。
+4.2 第三方专有组件（禁止擅自二次分发）：部分发行版本可能随附摄影机原片解码 SDK（如 ARRI Image SDK、Blackmagic RAW SDK、RED R3D SDK、Nikon NEF SDK）、NVIDIA CUDA Runtime、NDI 运行时、音频驱动 SDK 或第三方字体等专有组件。
+    - 本许可不授予你超越其原协议的任何权利；除原协议或不可排除的适用法律明确允许外，你不得对上述专有组件进行单独提取、复制、修改、反编译、逆向工程、转售或二次分发。
+    - 上述组件仅限作为本软件官方对应发行包的一部分使用；各供应商未对本软件提供认证、担保或技术支持。
+    - NDI 可选组件适用安装目录 tools/ndi/ 下随附的《NDI SDK License Agreement》及 Processing.NDI.Lib.Licenses.txt；NDI® 是 Vizrt NDI AB 的注册商标（https://ndi.video/）。
+4.3 第三方开源组件：本软件包含或调用 FFmpeg（LGPL-3.0-or-later 共享库及独立进程隔离的 GPL-3.0-or-later 命令行工具组）、OpenJDK JRE、libbluray、Avalonia、SkiaSharp、HarfBuzz、PDFsharp 等开源组件。
+    - 本许可不限制或排除任何开源许可证已经授予你的权利，包括复制、修改、替换（例如按 LGPL/GPL 协议替换对应开源动态库或独立 GPL 命令行工具）及再分发权利。
+    - 如你单独或随同本软件再分发任何开源组件，你须自行遵守其对应许可证的全部义务（包括保留版权声明与许可文本、以及在适用时提供或指向完整对应源代码）。
+4.4 清单与对应源码位置：具体第三方组件清单、许可文本与声明请查阅软件“关于”页面及安装目录中各组件对应子目录内的许可与声明文件（如 tools/ 及各组件子目录）。相关 LGPL/GPL 开源组件的对应源码获取入口见 https://github.com/hehedi/AutoPlay 及随附声明文件。
 
-5. 免责声明与风险自担
-本软件按“现状”（AS IS）免费提供，作者不作任何明示或默示的担保，包括但不限于无缺陷、特定用途适用性、运行不中断、兼容所有设备或格式，也不承诺持续维护与更新。
-【重要提示】处理重要拍摄素材或媒体库前，请务必保留独立备份，并在确认备份完整可用后再清理原存储卡或原文件。
-在适用法律允许的最大范围内，作者不对因使用、修改、分发或无法使用本软件所导致的任何直接、间接、偶然或衍生损失承担责任（包括但不限于素材损坏、数据丢失、设备异常、业务中断、利润损失或第三方索赔），即使作者已被告知发生此类损失的可能性。
+5. 数据安全、免责声明与责任限制
+5.1 【重要提示——数据安全】使用导卡、复制、校验、转码、整理、删除或清理等功能处理重要拍摄素材或媒体库前，请务必保留独立备份，并在确认备份完整可用后再清理原存储卡或原文件。软件提示任务完成、校验通过或生成的日志，不构成对素材永久安全、内容正确或绝不丢失的保证，请勿将其作为删除唯一原始素材的唯一依据。
+5.2 【重要提示——无担保声明】本软件按“现状”（AS IS）免费提供，不附带任何明示、默示或法定的担保，包括但不限于无缺陷、适销性、特定用途适用性、不侵权、运行不中断、兼容所有设备或格式，也不承诺持续维护、更新或技术支持。使用本软件的风险由你自行承担。
+5.3 【重要提示——责任限制】在适用法律允许的最大范围内，作者不对因使用、修改、分发或无法使用本软件所导致的任何直接、间接、偶然、特殊、惩罚性或衍生损失承担责任（包括但不限于素材损坏、数据丢失、设备异常、业务中断、利润损失或第三方索赔），即使作者已被告知发生此类损失的可能性。
+5.4 【法定例外】本许可不免除或限制依据适用法律不得免除或限制的责任，包括造成用户人身损害，以及因作者故意或重大过失造成用户财产损失的责任。
 
-6. 其他
-违反本许可（例如将本软件用于收费售卖或冒充官方发布）时，你在本许可下获得的授权自动终止；第三方组件的权利按其各自协议处理。
-除本许可明确授予的权限外，作者保留对本软件自有部分及名称、标识的其他权利。本许可中若有任何条款因适用法律无效，不影响其余条款的效力。
+6. 其他条款
+6.1 商标与标识：除本许可明确授予的权限外，作者保留对本软件自有部分以及“一键播放”“一键导卡”“媒体资产库”“AutoPlay”“AutoCard”“AutoLibrary”名称、图标与标识的全部权利。本许可不授予任何商标许可。
+6.2 第三方分发平台：当你通过 Microsoft Store、Steam、Apple App Store、Google Play 等第三方平台获取本软件时，须同时遵守该平台的分发与使用条款；如与本许可存在冲突，就平台规则事项以该平台条款为准。
+6.3 授权终止：你可以随时通过停止使用并卸载本软件终止本许可。若你严重违反本许可（例如收费售卖本软件、擅自附带第三方专有组件进行分发、或冒充官方发布），你在本许可下获得的授权自动终止，你须立即停止相关分发与违约使用行为。本条终止不影响：（a）在违约前已合法获得本软件副本且自身持续遵守本许可的其他最终用户的权利；（b）你依据第三方开源许可证独立取得的权利。
+6.4 协议更新：作者可能在后续版本中更新本许可，更新后的条款适用于对应新版本，不溯及剥夺你依据先前版本许可已合法获得的权利。
+6.5 适用法律与争议解决：本许可的解释与执行适用中华人民共和国法律（不含冲突法规则），但不影响你所在司法管辖区不可排除的强制性消费者保护法律的适用。
+6.6 双语效力与可分割性：本许可提供中文与英文两个版本；如中英文版本存在不一致，以中文版本为准。本许可中若有任何条款被认定无效或不可执行，不影响其余条款的效力。
 
 ================================================================================
 
 AutoPlay, AutoCard, and AutoLibrary Software License
+Version: 2.0 | Effective Date: December 18, 2026
 Copyright © 2026 hehedi. All Rights Reserved.
 
-This software is free to use and released as closed-source software. This License applies to the author's proprietary programs, plugins, resources, and documentation in AutoPlay (Desktop and Mobile), AutoCard, and AutoLibrary (collectively, "the Software"). Third-party components included in the Software are governed by Section 4.
+Please read this License carefully before downloading, installing, copying, or using the Software (especially the data safety and liability provisions marked [IMPORTANT]). By clicking "I Accept" / "Agree and Install," or by installing, using, or redistributing the Software, you agree to be bound by this License. If you do not agree, do not install, use, or redistribute the Software.
 
-1. Free Use
-Any individual, team, or organization may install, run, and use the Software free of charge for personal entertainment, education, production review, media management, and lawful commercial work, with no limits on device count or usage scenarios.
-Using the Software does not affect your original ownership or rights over your own footage, media files, projects, or output works.
+This software is free to use and released as closed-source software. This License applies to the programs, bundled official plugins, UI resources, and documentation owned by the author, hehedi, in the following products (collectively, "the Software"):
+- AutoPlay (Desktop and Mobile)
+- AutoCard
+- AutoLibrary (including AutoLibrary.Server and Linux / Docker server builds)
+- Companion diagnostic tool (AutoBug)
+
+This License does NOT apply to: (1) third-party components included in, linked with, or called by the Software (governed by Section 4); (2) open-source code published in companion repositories (such as AutoPlay-LGPL-Source and AutoPlay-GPL-Media), which is governed by those repositories' respective open-source licenses; or (3) third-party community plugins, scripts, themes, or filters installed or written by users.
+
+1. Free Use and Lawful Conduct
+1.1 Free License: Subject to this License, any individual, team, school, organization, or business may install, run, and use the Software free of charge for personal entertainment, education, production review, media management, and lawful commercial work, with no limits on device count or usage scenarios, including free internal deployment to members or employees within an organization.
+1.2 Ownership of User Content: Using the Software does not affect your original ownership or rights over your own footage, media files, projects, or output works.
+1.3 Lawful Use: You are solely responsible for ensuring you have the legal right to access, copy, play, transcode, manage, or share any media content, and for complying with applicable laws. This License grants you no rights to third-party copyrighted content and does not authorize circumventing digital rights management (DRM) or technological protection measures.
+1.4 Third-Party Online Services: Optional features of the Software may connect to third-party online services or APIs (such as metadata, lyrics, subtitles, live radio, or AI queries). Those services, API keys, and returned content are the responsibility of their respective providers, and you must comply with their terms of service.
 
 2. Free Redistribution
-Do not include third-party components when redistributing the Software.
-You may freely copy, mirror, share, forward, or repackage and redistribute the Software, provided that the redistribution itself is completely free of charge — you may not sell, rent, or lease the Software (including modified versions or bundled collections), nor monetize it as a paid product, paid membership perk, or bundled paid item.
-When redistributing unmodified original builds, please retain the original copyright notice and this License.
-If you find the Software useful, feel free to share it with others, and please credit the author (by hehedi).
+2.1 Recommended Method: You are welcome to share the Software with others. To ensure users receive safe, complete, and up-to-date builds in compliance with third-party agreements, sharing a direct link to the official release page is strongly recommended.
+2.2 Permitted Free Redistribution: Subject strictly to this Section and Section 4, you may copy, mirror, forward, or share unmodified copies of the Software (the author's proprietary portions) free of charge.
+2.3 No Commercial Redistribution: Any redistribution must be completely free of charge. You may not sell, rent, or lease the Software (including any bundled collection or derivative distribution containing the Software), nor directly or indirectly monetize it via paid products, paid membership/VIP download gates, paid cloud-drive extraction codes, mandatory unlock fees, or bundling with paid software, courses, or hardware.
+    (Note: Accepting purely voluntary, unconditional donations or sponsorships that are not required to obtain or use the Software, as well as free internal deployment within an organization to its employees, does not violate this Section.)
+2.4 No Unauthorized Redistribution of Proprietary Third-Party Components: When redistributing or repackaging the Software, you may NOT bundle, extract, or redistribute any proprietary third-party components (see Section 4.2) without separate written authorization from the respective rightsholders. If you redistribute any open-source third-party components, you must independently fulfill all obligations of their respective open-source licenses (see Section 4.3).
+2.5 Retention of Notices and Attribution: When redistributing the Software, you must keep intact all original copyright notices, author attribution (by hehedi), this License text, and accompanying third-party notices, without deleting, altering, hiding, or falsifying them.
+2.6 Standalone Open-Source Distribution: The no-fee restriction in this Section applies solely to the Software (the author's proprietary portions) and combined/bundled distributions containing the Software. It does not restrict anyone from independently distributing open-source components under the GPL, LGPL, or other applicable open-source licenses (including charging a fee where permitted by their original licenses).
 
-3. Modification and Closed-Source Status
-The Software is not open-source: the author does not make the source code public.
-Subject to Section 2 (Free Redistribution) and Section 4 (Third-Party Components), you may modify, customize, extend, or repackage the author's own portions of the Software.
-If you distribute any modified, trimmed, or repackaged version, you must clearly label it in a prominent location as an "Unofficial Modified Version." You may not impersonate the original author or an official release, nor imply that the modified version is endorsed by the original author. Any issues and liabilities arising from a modified version are borne solely by its modifier or distributor.
+3. Closed-Source Status, Modification Restrictions, and Extensions
+3.1 Closed-Source Status: The Software is not open-source; the author does not disclose the source code of the author's proprietary portions.
+3.2 No Modification or Reverse Engineering: Without the author's prior written permission, you may not modify, patch, decompile, disassemble, or reverse-engineer the author's closed-source binaries, libraries, or officially signed plugins, bypass integrity or signature checks, or rename and repackage them for redistribution, EXCEPT to the extent:
+    (a) expressly permitted by mandatory applicable law; or
+    (b) required to allow modification of a combined work for your own use and reverse engineering solely for debugging your modifications to LGPL-licensed libraries under the applicable LGPL license (such as LGPL-3.0 Section 4 or LGPL-2.1 Section 6).
+3.3 Permitted Extensions: Subject to the official extension specifications and this License, you are free to create, use, and share third-party plugins, themes, scripts, translations, or custom configurations (for example, via public extension APIs). You retain ownership of your own original extension code, provided you do not impersonate an official plugin or imply endorsement by the author.
+3.4 Unofficial Trimmed or Repackaged Builds: If you redistribute a lawfully trimmed (e.g., with proprietary third-party components removed) or repackaged build of the Software in compliance with Sections 2 and 4, you must clearly label it in a prominent location as an "Unofficial Repackaged/Trimmed Version" with a note describing the packaging changes, must not alter the author's proprietary binaries, must not use the official name or logos as the primary release identity, and must not imply endorsement by the original author. All issues and liabilities arising therefrom are borne solely by the distributor.
 
 4. Third-Party Components
-As a reminder, do not include any third-party components when redistributing the Software.
-Open-source components (such as FFmpeg) and proprietary third-party components (such as cinema camera RAW decoding SDKs, audio driver SDKs, and fonts) included in or called by the Software remain the property of their respective rightsholders and are governed strictly by their respective licenses or agreements.
-With respect to third-party components, their respective agreements take precedence over this License: this License does not restrict rights already granted to you under open-source licenses (such as copying, modifying, replacing, or redistributing), nor does it grant you any rights to modify, reverse-engineer, extract, or redistribute proprietary third-party components beyond what their original agreements permit. For specific component lists and license texts, please check the in-app "About" page and the accompanying third-party license files.
+4.1 Ownership and Precedence: Open-source and proprietary third-party components included in, linked with, or called by the Software remain the property of their respective rightsholders (including copyright, patent, and trademark rights) and are governed strictly by their respective licenses or agreements. With respect to any third-party component, its respective agreement takes precedence in the event of a conflict with this License.
+4.2 Proprietary Third-Party Components (No Unauthorized Redistribution): Certain official distributions may include proprietary components such as cinema camera RAW decoding SDKs (e.g., ARRI Image SDK, Blackmagic RAW SDK, RED R3D SDK, Nikon NEF SDK), NVIDIA CUDA Runtime, NDI runtime, audio driver SDKs, or third-party fonts.
+    - This License grants you no rights beyond their original agreements. Except as expressly permitted by those agreements or non-excludable applicable law, you may not separately extract, copy, modify, decompile, reverse-engineer, resell, or redistribute these proprietary components.
+    - Such components are provided solely for use as part of the corresponding official distribution of the Software. None of these vendors certifies, endorses, warrants, or provides support for the Software.
+    - The optional NDI component is also governed by the NDI SDK License Agreement and Processing.NDI.Lib.Licenses.txt located in the tools/ndi/ directory. NDI® is a registered trademark of Vizrt NDI AB (https://ndi.video/).
+4.3 Open-Source Third-Party Components: The Software includes or invokes open-source components such as FFmpeg (LGPL-3.0-or-later shared libraries and a separate, process-isolated GPL-3.0-or-later CLI toolset), OpenJDK JRE, libbluray, Avalonia, SkiaSharp, HarfBuzz, and PDFsharp.
+    - This License does not restrict or exclude any rights granted to you under applicable open-source licenses, including the right to copy, modify, replace (such as replacing the corresponding LGPL shared libraries or standalone GPL CLI tools), and redistribute them.
+    - If you redistribute any open-source component, alone or alongside the Software, you are solely responsible for complying with all obligations of its license (including retaining copyright notices and license texts, and providing or pointing to complete corresponding source code where required).
+4.4 Component Lists and Corresponding Source: For specific component lists, license texts, and notices, please check the in-app "About" page and the license/notice files inside the respective subdirectories of the installation directory (such as tools/ and component subdirectories). Corresponding source access for LGPL/GPL components is available via https://github.com/hehedi/AutoPlay and the accompanying notice files.
 
-5. Disclaimer of Warranty and Assumption of Risk
-THE SOFTWARE IS PROVIDED "AS IS," FREE OF CHARGE, WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF BEING DEFECT-FREE, FITNESS FOR A PARTICULAR PURPOSE, UNINTERRUPTED OPERATION, COMPATIBILITY WITH ALL DEVICES OR FORMATS, OR CONTINUOUS MAINTENANCE AND UPDATES.
-[IMPORTANT] Before handling important production footage or media libraries, always keep an independent backup and verify that the backup is complete and intact before clearing original memory cards or source files.
-TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE AUTHOR SHALL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES (INCLUDING BUT NOT LIMITED TO FOOTAGE CORRUPTION, DATA LOSS, DEVICE MALFUNCTION, BUSINESS INTERRUPTION, LOST PROFITS, OR THIRD-PARTY CLAIMS) ARISING OUT OF THE USE, MODIFICATION, REDISTRIBUTION, OR INABILITY TO USE THE SOFTWARE, EVEN IF THE AUTHOR HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+5. Data Safety, Disclaimer of Warranty, and Limitation of Liability
+5.1 [IMPORTANT - DATA SAFETY] Before using ingest, copy, verification, transcoding, organization, deletion, or cleanup features on important production footage or media libraries, always keep an independent backup and verify that it is complete and usable before clearing original memory cards or source files. Completion prompts, verification results, or logs generated by the Software do not guarantee permanent safety, correctness, or zero loss of footage, and must not be relied upon as the sole basis for deleting the only original copy.
+5.2 [IMPORTANT - DISCLAIMER OF WARRANTY] THE SOFTWARE IS PROVIDED "AS IS," FREE OF CHARGE, WITHOUT WARRANTIES OF ANY KIND, EXPRESS, IMPLIED, OR STATUTORY, INCLUDING BUT NOT LIMITED TO WARRANTIES OF BEING DEFECT-FREE, MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, UNINTERRUPTED OPERATION, OR COMPATIBILITY WITH ALL DEVICES OR FORMATS, AND WITHOUT ANY COMMITMENT TO CONTINUOUS MAINTENANCE, UPDATES, OR SUPPORT. YOU USE THE SOFTWARE AT YOUR OWN RISK.
+5.3 [IMPORTANT - LIMITATION OF LIABILITY] TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE AUTHOR SHALL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, PUNITIVE, OR CONSEQUENTIAL DAMAGES (INCLUDING BUT NOT LIMITED TO FOOTAGE CORRUPTION, DATA LOSS, DEVICE MALFUNCTION, BUSINESS INTERRUPTION, LOST PROFITS, OR THIRD-PARTY CLAIMS) ARISING OUT OF THE USE, MODIFICATION, REDISTRIBUTION, OR INABILITY TO USE THE SOFTWARE, EVEN IF THE AUTHOR HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+5.4 [STATUTORY EXCEPTIONS] Nothing in this License excludes or limits liability that cannot be excluded or limited under applicable law, including liability for personal injury or for property damage caused by the author's intent or gross negligence.
 
 6. Miscellaneous
-If you breach this License (for example, by selling the Software for a fee or impersonating an official release), the authorization granted to you under this License terminates automatically; rights concerning third-party components are handled according to their respective agreements.
-Except for the permissions expressly granted in this License, the author reserves all other rights to the proprietary portions, names, and logos of the Software. If any provision of this License is held invalid under applicable law, the validity of the remaining provisions shall not be affected.
+6.1 Trademarks and Branding: Except as expressly granted herein, the author reserves all rights to the proprietary portions of the Software and to the names, icons, and logos of "一键播放," "一键导卡," "媒体资产库," "AutoPlay," "AutoCard," and "AutoLibrary." No trademark license is granted by this License.
+6.2 Third-Party Distribution Platforms: If you obtain the Software through Microsoft Store, Steam, Apple App Store, Google Play, or similar platforms, the platform's distribution and usage terms also apply and prevail with respect to platform-specific rules in the event of a conflict.
+6.3 Termination: You may terminate this License at any time by stopping use of and uninstalling the Software. If you materially breach this License (for example, by selling the Software, redistributing proprietary third-party components without authorization, or impersonating an official release), your rights under this License terminate automatically, and you must immediately cease the unauthorized distribution or use. Such termination does not affect: (a) the rights of other end users who lawfully received copies prior to the breach and remain in compliance; or (b) rights independently granted to you under third-party open-source licenses.
+6.4 Updates: The author may update this License for future versions of the Software. Updated terms apply to the corresponding new versions and do not retroactively revoke rights lawfully granted under earlier versions.
+6.5 Governing Law: This License is governed by and construed in accordance with the laws of the People's Republic of China (excluding conflict-of-law rules), without prejudice to mandatory, non-excludable consumer protection laws in your jurisdiction.
+6.6 Prevailing Language and Severability: This License is provided in both Chinese and English. In the event of any discrepancy between the two versions, the Chinese version prevails. If any provision of this License is held invalid or unenforceable, the remaining provisions remain in full force and effect.
