@@ -8,7 +8,7 @@
 
 [发布与下载](../../releases) · [AutoCard](https://github.com/hehedi/AutoCard) · [AutoLibrary](https://github.com/hehedi/AutoLibrary) · [关联软件](#related-apps) · [图文介绍](https://www.bilibili.com/opus/1261109162464509972) · [授权条款](LICENSE)
 
-免费使用 · 支持离线播放 · Windows / Linux / MacOS · 中文 / English
+免费使用 · 支持离线播放 · Windows / Linux / MacOS · 多语言
 
 AutoPlay 是一款兼顾日常影音与专业素材审阅的播放器。除了常见视频、音乐和图片，还支持多种电影摄影机素材与相机 RAW 照片，将 HDR、LUT 预览、逐帧定位、A/B 对比和音画分析放进同一个播放界面。
 
