@@ -16,7 +16,7 @@ AutoPlay 是一款跨平台专业播放器。除了常见音视频与图片，�
 
 可独立安装运行，也可搭配 AutoCard 导卡流程、AutoLibrary 资产库使用。
 
-AutoCara、AutoPlay、AutoLibrary不会收集你的任何信息，全部数据都在本地运行，软件本身不会联网
+AutoCard、AutoPlay、AutoLibrary不会收集你的任何信息，全部数据都在本地运行，软件本身不会联网
 
 ![AutoPlay 主界面](docs/autoplay-main.png)
 
