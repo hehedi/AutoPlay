@@ -1,0 +1,69 @@
+一键播放（AutoPlay）、一键导卡（AutoCard）与媒体资产库（AutoLibrary）软件使用许可
+Copyright © 2026 hehedi. All Rights Reserved.
+
+本软件免费使用、闭源发布。本许可适用于一键播放（AutoPlay，含桌面端与移动端）、一键导卡（AutoCard）、媒体资产库（AutoLibrary）中作者自有的程序、插件、资源和文档（以下统称“本软件”）；软件所含第三方组件按第 4 条处理。
+
+1. 免费使用
+任何个人、团队和组织均可免费安装、运行和使用本软件，可用于个人娱乐、学习教学、拍摄审阅、素材管理及合法商业工作，无设备数量与使用场景限制。
+使用本软件不会改变你对自身拍摄素材、媒体文件、项目及输出作品原有的权利归属。
+
+2. 免费分发
+在分发软件时，请勿附带第三方组件
+你可以自由复制、镜像、分享、转发或重新打包分发本软件，前提是分发行为本身必须完全免费——不得出售、出租本软件（含修改版或打包合集），也不得将其作为付费商品、付费会员权益或捆绑收费项目变相牟利。
+分发未修改的原版时，请保留原有的版权声明与本许可文件。
+如果你觉得好用，请分享给他人，但请带上作者署名(by hehedi)
+
+3. 修改与闭源说明
+本软件不开源：作者不公开源代码。
+在遵守第 2 条（免费分发）与第 4 条（第三方组件规则）的前提下，你可以自行对本软件作者自有的部分进行修改、定制、扩展或二次打包。
+若你对外分发经过修改、精简或重新打包的版本，须在显著位置注明“非官方修改版”，不得冒充原作者或官方发布，也不得暗示该修改版获得原作者认可。由修改版产生的一切问题与责任，均由修改者或分发者自行承担。
+
+4. 第三方组件
+再次提醒在分发软件时，请勿附带任何第三方组件
+本软件包含或调用的 FFmpeg 等开源组件，以及摄影机原片解码 SDK、音频驱动 SDK、字体等第三方专有组件，其权利归各自权利人所有，严格按其各自的许可证或授权协议执行。
+就第三方组件而言，其各自协议优先于本许可适用：本许可不限制开源组件协议已授予你的复制、修改、替换或再分发权利，但也不授予你超越第三方专有组件原协议的修改、逆向、单独抽离或再分发权利。具体组件清单及许可文本请查阅软件“关于”页面及随附的第三方许可文件。
+
+5. 免责声明与风险自担
+本软件按“现状”（AS IS）免费提供，作者不作任何明示或默示的担保，包括但不限于无缺陷、特定用途适用性、运行不中断、兼容所有设备或格式，也不承诺持续维护与更新。
+【重要提示】处理重要拍摄素材或媒体库前，请务必保留独立备份，并在确认备份完整可用后再清理原存储卡或原文件。
+在适用法律允许的最大范围内，作者不对因使用、修改、分发或无法使用本软件所导致的任何直接、间接、偶然或衍生损失承担责任（包括但不限于素材损坏、数据丢失、设备异常、业务中断、利润损失或第三方索赔），即使作者已被告知发生此类损失的可能性。
+
+6. 其他
+违反本许可（例如将本软件用于收费售卖或冒充官方发布）时，你在本许可下获得的授权自动终止；第三方组件的权利按其各自协议处理。
+除本许可明确授予的权限外，作者保留对本软件自有部分及名称、标识的其他权利。本许可中若有任何条款因适用法律无效，不影响其余条款的效力。
+
+================================================================================
+
+AutoPlay, AutoCard, and AutoLibrary Software License
+Copyright © 2026 hehedi. All Rights Reserved.
+
+This software is free to use and released as closed-source software. This License applies to the author's proprietary programs, plugins, resources, and documentation in AutoPlay (Desktop and Mobile), AutoCard, and AutoLibrary (collectively, "the Software"). Third-party components included in the Software are governed by Section 4.
+
+1. Free Use
+Any individual, team, or organization may install, run, and use the Software free of charge for personal entertainment, education, production review, media management, and lawful commercial work, with no limits on device count or usage scenarios.
+Using the Software does not affect your original ownership or rights over your own footage, media files, projects, or output works.
+
+2. Free Redistribution
+Do not include third-party components when redistributing the Software.
+You may freely copy, mirror, share, forward, or repackage and redistribute the Software, provided that the redistribution itself is completely free of charge — you may not sell, rent, or lease the Software (including modified versions or bundled collections), nor monetize it as a paid product, paid membership perk, or bundled paid item.
+When redistributing unmodified original builds, please retain the original copyright notice and this License.
+If you find the Software useful, feel free to share it with others, and please credit the author (by hehedi).
+
+3. Modification and Closed-Source Status
+The Software is not open-source: the author does not make the source code public.
+Subject to Section 2 (Free Redistribution) and Section 4 (Third-Party Components), you may modify, customize, extend, or repackage the author's own portions of the Software.
+If you distribute any modified, trimmed, or repackaged version, you must clearly label it in a prominent location as an "Unofficial Modified Version." You may not impersonate the original author or an official release, nor imply that the modified version is endorsed by the original author. Any issues and liabilities arising from a modified version are borne solely by its modifier or distributor.
+
+4. Third-Party Components
+As a reminder, do not include any third-party components when redistributing the Software.
+Open-source components (such as FFmpeg) and proprietary third-party components (such as cinema camera RAW decoding SDKs, audio driver SDKs, and fonts) included in or called by the Software remain the property of their respective rightsholders and are governed strictly by their respective licenses or agreements.
+With respect to third-party components, their respective agreements take precedence over this License: this License does not restrict rights already granted to you under open-source licenses (such as copying, modifying, replacing, or redistributing), nor does it grant you any rights to modify, reverse-engineer, extract, or redistribute proprietary third-party components beyond what their original agreements permit. For specific component lists and license texts, please check the in-app "About" page and the accompanying third-party license files.
+
+5. Disclaimer of Warranty and Assumption of Risk
+THE SOFTWARE IS PROVIDED "AS IS," FREE OF CHARGE, WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF BEING DEFECT-FREE, FITNESS FOR A PARTICULAR PURPOSE, UNINTERRUPTED OPERATION, COMPATIBILITY WITH ALL DEVICES OR FORMATS, OR CONTINUOUS MAINTENANCE AND UPDATES.
+[IMPORTANT] Before handling important production footage or media libraries, always keep an independent backup and verify that the backup is complete and intact before clearing original memory cards or source files.
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE AUTHOR SHALL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES (INCLUDING BUT NOT LIMITED TO FOOTAGE CORRUPTION, DATA LOSS, DEVICE MALFUNCTION, BUSINESS INTERRUPTION, LOST PROFITS, OR THIRD-PARTY CLAIMS) ARISING OUT OF THE USE, MODIFICATION, REDISTRIBUTION, OR INABILITY TO USE THE SOFTWARE, EVEN IF THE AUTHOR HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+6. Miscellaneous
+If you breach this License (for example, by selling the Software for a fee or impersonating an official release), the authorization granted to you under this License terminates automatically; rights concerning third-party components are handled according to their respective agreements.
+Except for the permissions expressly granted in this License, the author reserves all other rights to the proprietary portions, names, and logos of the Software. If any provision of this License is held invalid under applicable law, the validity of the remaining provisions shall not be affected.
