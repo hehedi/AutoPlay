@@ -4,7 +4,7 @@
 
 **Watch videos, listen to music, and view images — simple for daily use, ready for professional work.**
 
-> **Release Schedule: Expected on December 24**
+> **Go to Microsoft Store Download~**
 
 [Releases & Downloads](../../releases) · [AutoCard](https://github.com/hehedi/AutoCard) · [AutoLibrary](https://github.com/hehedi/AutoLibrary) · [Related Apps](#related-apps) · [Visual Overview](https://www.bilibili.com/opus/1261109162464509972) · [License](LICENSE)
 
