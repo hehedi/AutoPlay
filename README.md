@@ -4,7 +4,7 @@
 
 **看片、听歌、看图，可以实用，可以专业。**
 
-> **发布计划：预计 12 月 24 日上架发布**
+> **现已发布至MicroSoft Store免费下载；Steam将在近期上架也是完全免费~**
 
 [发布与下载](../../releases) · [AutoCard](https://github.com/hehedi/AutoCard) · [AutoLibrary](https://github.com/hehedi/AutoLibrary) · [关联软件](#related-apps) · [图文介绍](https://www.bilibili.com/opus/1261109162464509972) · [授权条款](LICENSE)
 
